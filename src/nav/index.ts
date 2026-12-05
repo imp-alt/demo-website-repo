@@ -1,6 +1,5 @@
 export type {
   Position,
-  BuildingId,
   NavNodeKind,
   NavEdgeKind,
   NavNode,

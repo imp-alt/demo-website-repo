@@ -35,12 +35,12 @@ The graph is serialized to a plain JSON object with `nodes` and `edges` arrays:
 ```json
 {
   "nodes": [
-    { "id": "r1", "position": { "x": 0, "y": 0 }, "kind": "road" },
-    { "id": "r2", "position": { "x": 10, "y": 0 }, "kind": "road" },
-    { "id": "s1", "position": { "x": 0, "y": 2 }, "kind": "sidewalk" },
+    { "id": "r1", "position": { "x": 0, "y": 0, "z": 0 }, "kind": "road" },
+    { "id": "r2", "position": { "x": 10, "y": 0, "z": 0 }, "kind": "road" },
+    { "id": "s1", "position": { "x": 0, "y": 0, "z": 2 }, "kind": "sidewalk" },
     {
       "id": "b1-entry",
-      "position": { "x": 5, "y": 4 },
+      "position": { "x": 5, "y": 0, "z": 4 },
       "kind": "building-entry"
     }
   ],

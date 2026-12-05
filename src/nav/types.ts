@@ -1,11 +1,5 @@
-/** A 2D position in world coordinates (x, y). */
-export interface Position {
-  x: number;
-  y: number;
-}
-
-/** Unique identifier for a building. */
-export type BuildingId = string;
+import type { Position } from "../core/types/index.js";
+export type { Position };
 
 /** The kind of a navigation graph node. */
 export type NavNodeKind =
@@ -37,7 +31,7 @@ export interface NavGraph {
 
 /** An addressable building entry or exit point. */
 export interface BuildingEntryPoint {
-  buildingId: BuildingId;
+  buildingId: string;
   position: Position;
   nodeId: string;
 }

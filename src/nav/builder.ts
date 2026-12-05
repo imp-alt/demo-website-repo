@@ -3,7 +3,6 @@ import type {
   NavEdge,
   NavGraph,
   BuildingEntryPoint,
-  BuildingId,
   Position,
 } from "./types.js";
 
@@ -37,7 +36,7 @@ export function buildGraph(nodes: NavNode[], edges: NavEdge[]): NavGraph {
  * Returns the node, the edge, and a BuildingEntryPoint descriptor.
  */
 export function createBuildingEntryPoint(
-  buildingId: BuildingId,
+  buildingId: string,
   position: Position,
   nodeId: string,
   kind: "building-entry" | "building-exit",
@@ -58,7 +57,8 @@ export function createBuildingEntryPoint(
     if (n.kind === "road" || n.kind === "sidewalk") {
       const dx = n.position.x - position.x;
       const dy = n.position.y - position.y;
-      const dist = dx * dx + dy * dy;
+      const dz = n.position.z - position.z;
+      const dist = dx * dx + dy * dy + dz * dz;
       if (dist < nearestDist) {
         nearestDist = dist;
         nearestId = n.id;
