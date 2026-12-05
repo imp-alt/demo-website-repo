@@ -10,6 +10,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Reference slice: one citizen walks between two buildings, with the renderer
+  reflecting simulation state. The slice proves the scaffold contracts
+  (types, clock, navigation, renderer) work together end-to-end. A headless
+  test advances the simulation and asserts the citizen reaches the destination.
 - Persistence format with versioned world snapshots, localStorage persistence,
   and URL-parameter state for shareable configuration/navigation. The schema
   supports round-trip save/load and provides a migration hook for future
