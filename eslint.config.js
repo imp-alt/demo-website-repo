@@ -1,20 +1,27 @@
 import js from "@eslint/js";
 import globals from "globals";
+import tseslint from "@typescript-eslint/eslint-plugin";
+import tsparser from "@typescript-eslint/parser";
 
 export default [
   {
-    ignores: ["node_modules/", "_site/"],
+    ignores: ["node_modules/", "dist/"],
   },
   js.configs.recommended,
   {
-    files: ["**/*.js"],
+    files: ["**/*.ts"],
     languageOptions: {
-      ecmaVersion: "latest",
-      sourceType: "module",
+      parser: tsparser,
+      parserOptions: {
+        ecmaVersion: "latest",
+        sourceType: "module",
+      },
       globals: {
         ...globals.browser,
-        ...globals.node,
       },
+    },
+    plugins: {
+      "@typescript-eslint": tseslint,
     },
     rules: {
       "no-var": "error",
