@@ -10,6 +10,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Simulation clock with fixed-tick cadence, pause/resume/step, and
+  multi-frequency support (`src/sim/clock`). Typed event bus and command
+  bus with middleware chain (`src/sim/events`). Headless harness proves
+  deterministic tick advancement without a renderer.
 - TypeScript + Vite + Three.js scaffold. The site is now built to a static
   bundle in `dist/` and deploys under the `/demo-website-repo/` subpath.
   A placeholder Three.js scene renders a rotating cube.
