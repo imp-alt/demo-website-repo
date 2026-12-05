@@ -10,6 +10,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Navigation graph data format with nodes, edges, and building entry/exit
+  point conventions; graph is serializable to JSON.
 - TypeScript + Vite + Three.js scaffold. The site is now built to a static
   bundle in `dist/` and deploys under the `/demo-website-repo/` subpath.
   A placeholder Three.js scene renders a rotating cube.
