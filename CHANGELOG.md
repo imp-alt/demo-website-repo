@@ -14,6 +14,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   The renderer reads immutable `WorldSnapshot` objects each tick and maps
   them to `RenderEntity` transforms; the inspection API exposes typed
   queries for citizen state, building state, and world state to UI views.
+- Reference slice: one citizen walks between two buildings, with the renderer
+  reflecting simulation state. The slice proves the scaffold contracts
+  (types, clock, navigation, renderer) work together end-to-end. A headless
+  test advances the simulation and asserts the citizen reaches the destination.
 - Persistence format with versioned world snapshots, localStorage persistence,
   and URL-parameter state for shareable configuration/navigation. The schema
   supports round-trip save/load and provides a migration hook for future
