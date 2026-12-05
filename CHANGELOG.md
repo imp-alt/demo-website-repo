@@ -10,6 +10,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Core entity type contracts and world coordinate system defined in
+  `src/core/types/`. Interfaces for Citizen, Building, Resource, Money, Tick,
+  and Position are exported from a single barrel. The world coordinate system
+  (right-handed, Y-up, ground at y = 0) and building entry/exit conventions
+  (entry on south face, exit on north face, both at ground level) are fixed
+  by doc comments.
+- Navigation graph data format with nodes, edges, and building entry/exit
+  point conventions; graph is serializable to JSON.
 - Simulation clock with fixed-tick cadence, pause/resume/step, and
   multi-frequency support (`src/sim/clock`). Typed event bus and command
   bus with middleware chain (`src/sim/events`). Headless harness proves
