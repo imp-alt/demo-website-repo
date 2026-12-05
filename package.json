@@ -2,17 +2,29 @@
   "name": "demo-website-repo",
   "version": "0.1.0",
   "private": true,
-  "description": "Static demo website with a dependency-free emoji-orbit animation.",
+  "description": "Static demo website with a TypeScript + Vite + Three.js scene.",
   "type": "module",
   "scripts": {
-    "check": "prettier --check . && html-validate . && eslint .",
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "check": "prettier --check . && npm run build && html-validate dist/index.html && eslint src/",
     "format": "prettier --write ."
   },
   "devDependencies": {
     "@eslint/js": "^9.0.0",
+    "@types/three": "^0.187.0",
+    "@typescript-eslint/eslint-plugin": "^8.74.0",
+    "@typescript-eslint/parser": "^8.74.0",
     "eslint": "^9.0.0",
     "globals": "^15.0.0",
     "html-validate": "11.21.1",
-    "prettier": "^3.0.0"
+    "prettier": "^3.0.0",
+    "three": "^0.187.0",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.1"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }
