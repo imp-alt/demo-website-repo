@@ -16,6 +16,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (right-handed, Y-up, ground at y = 0) and building entry/exit conventions
   (entry on south face, exit on north face, both at ground level) are fixed
   by doc comments.
+- Navigation graph data format with nodes, edges, and building entry/exit
+  point conventions; graph is serializable to JSON.
 - TypeScript + Vite + Three.js scaffold. The site is now built to a static
   bundle in `dist/` and deploys under the `/demo-website-repo/` subpath.
   A placeholder Three.js scene renders a rotating cube.
