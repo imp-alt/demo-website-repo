@@ -36,6 +36,9 @@ jobs:
       - name: ESLint
         run: npx eslint src/
 
+      - name: Tests
+        run: npm test
+
   pages:
     name: Deploy GitHub Pages
     needs: ci

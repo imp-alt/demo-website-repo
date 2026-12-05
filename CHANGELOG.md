@@ -10,6 +10,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Automated test harness with headless simulation tests, determinism
+  verification, and a CI gate that runs `npm test` on every push/PR.
 - Persistence format with versioned world snapshots, localStorage persistence,
   and URL-parameter state for shareable configuration/navigation. The schema
   supports round-trip save/load and provides a migration hook for future
