@@ -10,6 +10,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Renderer integration contract and simulation inspection interface.
+  The renderer reads immutable `WorldSnapshot` objects each tick and maps
+  them to `RenderEntity` transforms; the inspection API exposes typed
+  queries for citizen state, building state, and world state to UI views.
 - Reference slice: one citizen walks between two buildings, with the renderer
   reflecting simulation state. The slice proves the scaffold contracts
   (types, clock, navigation, renderer) work together end-to-end. A headless

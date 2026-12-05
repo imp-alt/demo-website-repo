@@ -1,0 +1,170 @@
+import type {
+  Building,
+  Citizen,
+  Position,
+  Resource,
+} from "../core/types/index.js";
+import type { ClockState, TickId } from "../sim/clock/index.js";
+
+/**
+ * Current state of a citizen, as exposed by the inspection API.
+ *
+ * Includes the citizen's needs, current activity, location, and
+ * references to home/work buildings.
+ */
+export interface CitizenState {
+  /** The citizen's unique identifier. */
+  readonly id: string;
+
+  /** Display name. */
+  readonly name: string;
+
+  /** Current needs (e.g. hunger, thirst, energy) as 0–1 values. */
+  readonly needs: Record<string, number>;
+
+  /** Current activity, or null if idle. */
+  readonly currentActivity: string | null;
+
+  /** Current world-space position. */
+  readonly position: Position;
+
+  /** ID of the citizen's home building, or null if unassigned. */
+  readonly homeBuildingId: string | null;
+
+  /** ID of the citizen's work building, or null if unemployed. */
+  readonly workBuildingId: string | null;
+
+  /** Current money balance. */
+  readonly money: { readonly amount: number; readonly currency: string };
+}
+
+/**
+ * Current state of a building, as exposed by the inspection API.
+ *
+ * Includes occupancy, inventory, and schedule information.
+ */
+export interface BuildingState {
+  /** The building's unique identifier. */
+  readonly id: string;
+
+  /** Building type (e.g. "residential", "commercial", "industrial"). */
+  readonly type: string;
+
+  /** World-space position of the building. */
+  readonly position: Position;
+
+  /** Maximum occupancy capacity. */
+  readonly capacity: number;
+
+  /** IDs of citizens currently inside the building. */
+  readonly occupants: readonly string[];
+
+  /** Current inventory/resources stored in the building. */
+  readonly inventory: readonly Resource[];
+
+  /**
+   * Schedule entries describing what activities occur and when.
+   * Each entry maps a time-of-day range to an activity label.
+   */
+  readonly schedule: readonly ScheduleEntry[];
+}
+
+/** A time-of-day range mapped to an activity. */
+export interface ScheduleEntry {
+  /** Start of the time range (hour, 0–23). */
+  readonly startHour: number;
+
+  /** End of the time range (hour, 1–24, exclusive). */
+  readonly endHour: number;
+
+  /** Activity label for this time slot. */
+  readonly activity: string;
+}
+
+/**
+ * Current world state, as exposed by the inspection API.
+ *
+ * Provides a high-level view of the simulation: current tick,
+ * time-of-day, population count, and clock state.
+ */
+export interface WorldState {
+  /** Current simulation tick identifier. */
+  readonly tickId: TickId;
+
+  /** Current time of day in hours (0–24, fractional). */
+  readonly timeOfDay: number;
+
+  /** Total number of citizens in the simulation. */
+  readonly population: number;
+
+  /** Total number of buildings in the simulation. */
+  readonly buildingCount: number;
+
+  /** Whether the simulation clock is running or paused. */
+  readonly clockState: ClockState;
+
+  /** Current tick rate (ticks per second). */
+  readonly tickRate: number;
+}
+
+/**
+ * The inspection API — a typed interface for querying simulation state.
+ *
+ * UI views (observatory panels, selection panels, debug overlays) use
+ * this API to read simulation data without coupling to the simulation
+ * internals. All methods are read-only; they must not mutate state.
+ *
+ * ## Usage
+ *
+ * ```ts
+ * const citizen = api.getCitizenState("citizen-42");
+ * const building = api.getBuildingState("building-7");
+ * const world = api.getWorldState();
+ * ```
+ */
+export interface InspectionAPI {
+  /**
+   * Select a citizen by ID and return their current state.
+   *
+   * Returns null if the citizen does not exist.
+   */
+  getCitizenState(id: string): CitizenState | null;
+
+  /**
+   * Select a building by ID and return its current state.
+   *
+   * Returns null if the building does not exist.
+   */
+  getBuildingState(id: string): BuildingState | null;
+
+  /**
+   * Get the current world state (tick, time, population, clock).
+   */
+  getWorldState(): WorldState;
+
+  /**
+   * List all citizen IDs currently in the simulation.
+   */
+  listCitizenIds(): readonly string[];
+
+  /**
+   * List all building IDs currently in the simulation.
+   */
+  listBuildingIds(): readonly string[];
+
+  /**
+   * Get a citizen by their full sim entity reference.
+   *
+   * Returns the underlying Citizen interface from core types.
+   * Returns null if not found.
+   */
+  selectCitizen(id: string): Citizen | null;
+
+  /**
+   * Get a building by their full sim entity reference.
+   *
+   * Returns the underlying Building interface from core types.
+   * Returns null if not found.
+   */
+  selectBuilding(id: string): Building | null;
+}
