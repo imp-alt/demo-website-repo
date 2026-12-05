@@ -10,6 +10,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Persistence format with versioned world snapshots, localStorage persistence,
+  and URL-parameter state for shareable configuration/navigation. The schema
+  supports round-trip save/load and provides a migration hook for future
+  version bumps.
 - Core entity type contracts and world coordinate system defined in
   `src/core/types/`. Interfaces for Citizen, Building, Resource, Money, Tick,
   and Position are exported from a single barrel. The world coordinate system

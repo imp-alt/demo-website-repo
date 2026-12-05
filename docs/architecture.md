@@ -1,0 +1,35 @@
+# Architecture
+
+This document describes the running system and its boundaries.
+
+## System overview
+
+A static website built with TypeScript, Vite, and Three.js. The site renders a
+3D city simulation in the browser. There is no server-side component; all logic
+runs client-side.
+
+## Subsystems
+
+| Path             | Boundary                                                                  |
+| ---------------- | ------------------------------------------------------------------------- |
+| `src/core/types` | Core entity contracts: Position, Citizen, Building, Resource, Money, Tick |
+| `src/nav`        | Navigation graph format, builder, and serialization                       |
+| `src/persist`    | Save/load schema, versioning, localStorage persistence, URL state         |
+| `src/sim`        | Simulation clock, tick loop, event/command bus (future)                   |
+| `src/main.ts`    | Three.js scene entry point and renderer integration                       |
+
+## Boundaries
+
+- **Core types** are pure data contracts with no runtime dependencies.
+- **Nav** depends on core types for Position; it owns graph construction and
+  serialization.
+- **Persist** depends on core types and nav types for snapshot shape; it owns
+  the serialization format, versioning strategy, and URL parameter encoding.
+- **Sim** (future) depends on core types and nav; it owns the tick loop and
+  event dispatch.
+- **Renderer** (main.ts) depends on all subsystems for scene construction.
+
+## Build and deploy
+
+Vite builds `src/` to `dist/`. GitHub Pages serves the bundle under the
+`/demo-website-repo/` subpath.
