@@ -10,6 +10,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Renderer integration contract and simulation inspection interface.
+  The renderer reads immutable `WorldSnapshot` objects each tick and maps
+  them to `RenderEntity` transforms; the inspection API exposes typed
+  queries for citizen state, building state, and world state to UI views.
 - Persistence format with versioned world snapshots, localStorage persistence,
   and URL-parameter state for shareable configuration/navigation. The schema
   supports round-trip save/load and provides a migration hook for future
