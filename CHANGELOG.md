@@ -10,6 +10,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- School building entity with student capacity and a schedule of
+  time-of-day activity slots; low-poly civic mesh (wide body, pitched
+  gable roof, clock tower with pyramid cap, entrance platform, window
+  rows, signage band) with seed-based procedural variation (size, tower
+  cap, signage) so schools are visually distinct. Schedule-driven
+  student activity arrives with a later milestone.
 - Warehouse building entity with storage capacity, an inventory list,
   and south-entry/north-exit points; low-poly mesh (box body, flat roof,
   loading dock, storage silos, signage band, clerestory windows) with

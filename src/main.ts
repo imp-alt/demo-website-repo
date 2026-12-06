@@ -27,6 +27,9 @@ import { varyFactory } from "./buildings/factory-variants.js";
 import { createWarehouse } from "./buildings/warehouse.js";
 import { createWarehouseMesh } from "./buildings/warehouse-geometry.js";
 import { varyWarehouse } from "./buildings/warehouse-variants.js";
+import { createSchool } from "./buildings/school.js";
+import { createSchoolMesh } from "./buildings/school-geometry.js";
+import { varySchool } from "./buildings/school-variants.js";
 
 // Create the world with one citizen and two buildings.
 const world = createWorld();
@@ -161,6 +164,38 @@ const warehouseB = createWarehouse(
 const warehouseBMesh = createWarehouseMesh(warehouseB);
 varyWarehouse(warehouseBMesh, warehouseB.seed);
 objects.scene.add(warehouseBMesh);
+
+// Create two school entities with different seeds, student capacities,
+// and timetables, on open ground west near the warehouse cluster, clear
+// of the buildings and the road corridor. The schedule is data only;
+// school-day behavior (bells, class occupancy, student logic) belongs to
+// a later milestone. Each mesh is varied by its seed so the two schools
+// look distinct.
+const schoolA = createSchool(
+  "school-1",
+  { x: -28, y: 0, z: 4 },
+  120,
+  [
+    { startHour: 8, endHour: 12, activity: "Morning classes" },
+    { startHour: 12, endHour: 13, activity: "Lunch" },
+    { startHour: 13, endHour: 15, activity: "Afternoon classes" },
+  ],
+  7
+);
+const schoolAMesh = createSchoolMesh(schoolA);
+varySchool(schoolAMesh, schoolA.seed);
+objects.scene.add(schoolAMesh);
+
+const schoolB = createSchool(
+  "school-2",
+  { x: -24, y: 0, z: -8 },
+  80,
+  [{ startHour: 7, endHour: 15, activity: "Classes" }],
+  88
+);
+const schoolBMesh = createSchoolMesh(schoolB);
+varySchool(schoolBMesh, schoolB.seed);
+objects.scene.add(schoolBMesh);
 
 // Create the camera rig with orbit controls.
 const rig = new CameraRig(renderer.domElement);
