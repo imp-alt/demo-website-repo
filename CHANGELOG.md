@@ -10,6 +10,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Warehouse building entity with storage capacity, an inventory list,
+  and south-entry/north-exit points; low-poly mesh (box body, flat roof,
+  loading dock, storage silos, signage band, clerestory windows) with
+  seed-based procedural variation (size, dock count, silo count, signage)
+  so warehouses are visually distinct. Exterior only; inventory
+  replenishment and delivery routes arrive with logistics.
 - Virtual occupancy: citizens walk to a building's entry point, disappear
   inside while the building counts them as occupants, and re-emerge at the
   exit point when the activity ends. The citizen mesh is hidden while the
