@@ -7,6 +7,9 @@ import { CameraRig } from "./render/camera.js";
 import { FixedTickClock } from "./sim/clock/index.js";
 import { makeTickRate } from "./sim/clock/index.js";
 import { buildRoadNetwork } from "./world/roads.js";
+import { createHouse } from "./buildings/house.js";
+import { createHouseMesh } from "./buildings/house-geometry.js";
+import { varyHouse } from "./buildings/house-variants.js";
 
 // Create the world with one citizen and two buildings.
 const world = createWorld();
@@ -32,6 +35,12 @@ const objects = createScene(renderer, world.citizen);
 
 // Build the road network from the navigation graph.
 buildRoadNetwork(objects.scene, world.navGraph);
+
+// Create a residential house entity and add its mesh to the scene.
+const house = createHouse("house-1", { x: 10, y: 0, z: 10 }, 6, 42);
+const houseMesh = createHouseMesh(house);
+varyHouse(houseMesh, house.seed);
+objects.scene.add(houseMesh);
 
 // Create the camera rig with orbit controls.
 const rig = new CameraRig(renderer.domElement);
