@@ -10,6 +10,9 @@ import { buildRoadNetwork } from "./world/roads.js";
 import { createHouse } from "./buildings/house.js";
 import { createHouseMesh } from "./buildings/house-geometry.js";
 import { varyHouse } from "./buildings/house-variants.js";
+import { createRestaurant } from "./buildings/restaurant.js";
+import { createRestaurantMesh } from "./buildings/restaurant-geometry.js";
+import { varyRestaurant } from "./buildings/restaurant-variants.js";
 
 // Create the world with one citizen and two buildings.
 const world = createWorld();
@@ -41,6 +44,17 @@ const house = createHouse("house-1", { x: 10, y: 0, z: 10 }, 6, 42);
 const houseMesh = createHouseMesh(house);
 varyHouse(houseMesh, house.seed);
 objects.scene.add(houseMesh);
+
+// Create a restaurant entity and add its mesh to the scene.
+const restaurant = createRestaurant(
+  "restaurant-1",
+  { x: 14, y: 0, z: 0 },
+  20,
+  7
+);
+const restaurantMesh = createRestaurantMesh(restaurant);
+varyRestaurant(restaurantMesh, restaurant.seed);
+objects.scene.add(restaurantMesh);
 
 // Create the camera rig with orbit controls.
 const rig = new CameraRig(renderer.domElement);

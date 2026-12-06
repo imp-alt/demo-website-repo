@@ -10,6 +10,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Commercial restaurant building entity with capacity, a customer list, menu
+  items, and south-entry/north-exit points; low-poly mesh (box body, flat
+  roof, awning, storefront windows, door, sign) and seed-based procedural
+  variation (size, awning color, outdoor seating, signage) so restaurants
+  are visually distinct.
 - Residential house building entity with capacity, occupants, entry/exit points,
   low-poly mesh (box + pyramid roof + windows), and seed-based procedural
   variation so houses are visually distinct.
