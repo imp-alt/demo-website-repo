@@ -13,6 +13,9 @@ import { varyHouse } from "./buildings/house-variants.js";
 import { createRestaurant } from "./buildings/restaurant.js";
 import { createRestaurantMesh } from "./buildings/restaurant-geometry.js";
 import { varyRestaurant } from "./buildings/restaurant-variants.js";
+import { createGrocery } from "./buildings/grocery.js";
+import { createGroceryMesh } from "./buildings/grocery-geometry.js";
+import { varyGrocery } from "./buildings/grocery-variants.js";
 
 // Create the world with one citizen and two buildings.
 const world = createWorld();
@@ -55,6 +58,12 @@ const restaurant = createRestaurant(
 const restaurantMesh = createRestaurantMesh(restaurant);
 varyRestaurant(restaurantMesh, restaurant.seed);
 objects.scene.add(restaurantMesh);
+
+// Create a grocery store entity and add its mesh to the scene.
+const grocery = createGrocery("grocery-1", { x: 24, y: 0, z: 8 }, 30, 13);
+const groceryMesh = createGroceryMesh(grocery);
+varyGrocery(groceryMesh, grocery.seed);
+objects.scene.add(groceryMesh);
 
 // Create the camera rig with orbit controls.
 const rig = new CameraRig(renderer.domElement);
