@@ -30,6 +30,9 @@ import { varyWarehouse } from "./buildings/warehouse-variants.js";
 import { createSchool } from "./buildings/school.js";
 import { createSchoolMesh } from "./buildings/school-geometry.js";
 import { varySchool } from "./buildings/school-variants.js";
+import { createMedical } from "./buildings/medical.js";
+import { createMedicalMesh } from "./buildings/medical-geometry.js";
+import { varyMedical } from "./buildings/medical-variants.js";
 
 // Create the world with one citizen and two buildings.
 const world = createWorld();
@@ -196,6 +199,22 @@ const schoolB = createSchool(
 const schoolBMesh = createSchoolMesh(schoolB);
 varySchool(schoolBMesh, schoolB.seed);
 objects.scene.add(schoolBMesh);
+
+// Create two medical facility entities with different seeds and patient
+// capacities, on open ground west of the village near the school and
+// warehouse clusters, clear of the buildings and the road corridor.
+// Health-system behavior (treatment, patient flow) is excluded; the
+// entities only carry the capacity data and entry/exit points. Each mesh
+// is varied by its seed so the two facilities look distinct.
+const medicalA = createMedical("medical-1", { x: -40, y: 0, z: -8 }, 60, 12);
+const medicalAMesh = createMedicalMesh(medicalA);
+varyMedical(medicalAMesh, medicalA.seed);
+objects.scene.add(medicalAMesh);
+
+const medicalB = createMedical("medical-2", { x: -17, y: 0, z: 17 }, 35, 501);
+const medicalBMesh = createMedicalMesh(medicalB);
+varyMedical(medicalBMesh, medicalB.seed);
+objects.scene.add(medicalBMesh);
 
 // Create the camera rig with orbit controls.
 const rig = new CameraRig(renderer.domElement);
