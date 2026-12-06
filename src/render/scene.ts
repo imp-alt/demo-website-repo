@@ -1,13 +1,15 @@
 import * as THREE from "three";
+import { setupLighting } from "./lighting.js";
+import { configureShadows } from "./shadows.js";
 
 /**
- * Creates the Three.js scene for the reference slice.
+ * Creates the Three.js scene for the city foundation.
  *
  * The scene contains:
- * - A ground plane (large flat box at y = 0).
- * - Two building meshes (simple boxes at the building positions).
- * - One citizen mesh (a sphere).
- * - A camera positioned to view the scene.
+ * - A ground plane (large flat box at y = 0) that receives shadows.
+ * - Two building meshes (simple boxes) that cast shadows.
+ * - One citizen mesh (a sphere) that casts shadows.
+ * - Lighting (ambient + hemisphere + directional with shadows).
  */
 export interface SceneObjects {
   readonly scene: THREE.Scene;
@@ -17,56 +19,83 @@ export interface SceneObjects {
   readonly buildingBMesh: THREE.Mesh;
 }
 
-export function createScene(): SceneObjects {
+/** Placeholder ground color until M1.1 palette is merged. */
+const GROUND_COLOR = 0x4a7c4f;
+
+/** Placeholder building colors until M1.1 palette is merged. */
+const BUILDING_A_COLOR = 0xd4735e;
+const BUILDING_B_COLOR = 0x5b8fa8;
+const CITIZEN_COLOR = 0xf5c842;
+
+export function createScene(renderer: THREE.WebGLRenderer): SceneObjects {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x87ceeb); // Sky blue
 
   // Camera positioned to view the buildings and citizen.
   const camera = new THREE.PerspectiveCamera(
-    75,
+    60,
     window.innerWidth / window.innerHeight,
     0.1,
-    1000
+    500
   );
-  camera.position.set(0, 15, 30);
+  camera.position.set(30, 25, 40);
   camera.lookAt(0, 0, 10);
 
   // Ground plane: a large flat box at y = 0.
   const groundGeometry = new THREE.BoxGeometry(100, 0.1, 100);
-  const groundMaterial = new THREE.MeshBasicMaterial({ color: 0x228b22 });
+  const groundMaterial = new THREE.MeshStandardMaterial({
+    color: GROUND_COLOR,
+    roughness: 0.9,
+    metalness: 0.0,
+  });
   const ground = new THREE.Mesh(groundGeometry, groundMaterial);
   ground.position.set(0, -0.05, 10);
+  ground.receiveShadow = true;
   scene.add(ground);
 
   // Building A at (0, 5, 0), 10x10x10 box.
   const buildingAGeometry = new THREE.BoxGeometry(10, 10, 10);
-  const buildingAMaterial = new THREE.MeshBasicMaterial({ color: 0xff6b6b });
+  const buildingAMaterial = new THREE.MeshStandardMaterial({
+    color: BUILDING_A_COLOR,
+    roughness: 0.7,
+    metalness: 0.1,
+  });
   const buildingAMesh = new THREE.Mesh(buildingAGeometry, buildingAMaterial);
   buildingAMesh.position.set(0, 5, 0);
+  buildingAMesh.castShadow = true;
+  buildingAMesh.receiveShadow = true;
   scene.add(buildingAMesh);
 
   // Building B at (0, 5, 20), 10x10x10 box.
   const buildingBGeometry = new THREE.BoxGeometry(10, 10, 10);
-  const buildingBMaterial = new THREE.MeshBasicMaterial({ color: 0x4ecdc4 });
+  const buildingBMaterial = new THREE.MeshStandardMaterial({
+    color: BUILDING_B_COLOR,
+    roughness: 0.7,
+    metalness: 0.1,
+  });
   const buildingBMesh = new THREE.Mesh(buildingBGeometry, buildingBMaterial);
   buildingBMesh.position.set(0, 5, 20);
+  buildingBMesh.castShadow = true;
+  buildingBMesh.receiveShadow = true;
   scene.add(buildingBMesh);
 
   // Citizen mesh: a sphere at the citizen's starting position.
   const citizenGeometry = new THREE.SphereGeometry(0.5, 16, 16);
-  const citizenMaterial = new THREE.MeshBasicMaterial({ color: 0xffd93d });
+  const citizenMaterial = new THREE.MeshStandardMaterial({
+    color: CITIZEN_COLOR,
+    roughness: 0.5,
+    metalness: 0.0,
+  });
   const citizenMesh = new THREE.Mesh(citizenGeometry, citizenMaterial);
-  citizenMesh.position.set(0, 0.5, 5); // Start at building A's entry point
+  citizenMesh.position.set(0, 0.5, 5);
+  citizenMesh.castShadow = true;
   scene.add(citizenMesh);
 
-  // Ambient light for visibility.
-  const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
-  scene.add(ambientLight);
+  // Lighting setup.
+  const directionalLight = setupLighting(scene);
 
-  // Directional light for shading.
-  const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
-  directionalLight.position.set(10, 20, 10);
-  scene.add(directionalLight);
+  // Shadow configuration.
+  configureShadows(renderer, directionalLight);
 
   return {
     scene,
