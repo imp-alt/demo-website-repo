@@ -10,6 +10,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Factory / workshop building entity with worker capacity, a worker list,
+  production output data (resource type + rate), and south-entry/north-exit
+  points; low-poly mesh (box body, chimney stacks, industrial door,
+  clerestory windows, signage band) with flat or sawtooth roof, and
+  seed-based procedural variation (size, chimney count, roof style,
+  signage) so factories are visually distinct. Exterior only; production
+  logic arrives with resource production.
 - Grocery store building entity with capacity, a customer list, static food
   and goods inventory, and south-entry/north-exit points; low-poly mesh
   (box body, flat roof, storefront awning, display windows, door, sign) and
