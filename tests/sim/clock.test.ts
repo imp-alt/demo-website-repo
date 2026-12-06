@@ -1,8 +1,5 @@
 import { describe, it, expect } from "vitest";
-import {
-  FixedTickClock,
-  makeTickRate,
-} from "../../src/sim/clock/index.js";
+import { FixedTickClock, makeTickRate } from "../../src/sim/clock/index.js";
 
 describe("FixedTickClock", () => {
   it("starts paused with tick 0", () => {
