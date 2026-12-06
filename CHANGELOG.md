@@ -31,6 +31,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Residential house building entity with capacity, occupants, entry/exit points,
   low-poly mesh (box + pyramid roof + windows), and seed-based procedural
   variation so houses are visually distinct.
+- Warehouse logistics building entity with storage capacity, a static stock
+  inventory list, and south-entry (loading dock) / north-exit points;
+  low-poly mesh (box body, flat roof, loading dock with roll-up doors, silo
+  cluster, signage) and seed-based procedural variation (size, dock count,
+  silo style, signage) so warehouses are visually distinct.
 - Pedestrian movement system: A* pathfinding with cached results, citizen
   walks at tunable speed along navigation graph edges (no teleporting), and
   renderer mesh synchronizes with simulation position each tick.

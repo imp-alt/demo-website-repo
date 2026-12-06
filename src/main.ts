@@ -21,6 +21,9 @@ import { varyGrocery } from "./buildings/grocery-variants.js";
 import { createOffice } from "./buildings/office.js";
 import { createOfficeMesh } from "./buildings/office-geometry.js";
 import { varyOffice } from "./buildings/office-variants.js";
+import { createWarehouse } from "./buildings/warehouse.js";
+import { createWarehouseMesh } from "./buildings/warehouse-geometry.js";
+import { varyWarehouse } from "./buildings/warehouse-variants.js";
 
 // Create the world with one citizen and two buildings.
 const world = createWorld();
@@ -102,6 +105,31 @@ const officeB = createOffice("office-2", { x: 24, y: 0, z: -6 }, 45, 777);
 const officeBMesh = createOfficeMesh(officeB);
 varyOffice(officeBMesh, officeB.seed);
 objects.scene.add(officeBMesh);
+
+// Create two logistics warehouse entities with different capacities and
+// seeds, on open ground west of the road corridor, clear of the existing
+// buildings and the placeholder world buildings so both are fully visible
+// from the default camera. Each mesh is varied by its seed so the two
+// warehouses look distinct (dock count, silo cluster, size, signage).
+const warehouseA = createWarehouse(
+  "warehouse-1",
+  { x: -16, y: 0, z: 28 },
+  300,
+  13
+);
+const warehouseAMesh = createWarehouseMesh(warehouseA);
+varyWarehouse(warehouseAMesh, warehouseA.seed);
+objects.scene.add(warehouseAMesh);
+
+const warehouseB = createWarehouse(
+  "warehouse-2",
+  { x: -30, y: 0, z: 14 },
+  150,
+  3
+);
+const warehouseBMesh = createWarehouseMesh(warehouseB);
+varyWarehouse(warehouseBMesh, warehouseB.seed);
+objects.scene.add(warehouseBMesh);
 
 // Create the camera rig with orbit controls.
 const rig = new CameraRig(renderer.domElement);
