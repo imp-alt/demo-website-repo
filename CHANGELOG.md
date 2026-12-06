@@ -10,6 +10,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Virtual occupancy: citizens walk to a building's entry point, disappear
+  inside while the building counts them as occupants, and re-emerge at the
+  exit point when the activity ends. The citizen mesh is hidden while the
+  citizen is inside and shown again outside.
 - Grocery store building entity with capacity, a customer list, static food
   and goods inventory, and south-entry/north-exit points; low-poly mesh
   (box body, flat roof, storefront awning, display windows, door, sign) and
