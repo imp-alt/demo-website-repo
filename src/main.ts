@@ -10,6 +10,9 @@ import { buildRoadNetwork } from "./world/roads.js";
 import { createHouse } from "./buildings/house.js";
 import { createHouseMesh } from "./buildings/house-geometry.js";
 import { varyHouse } from "./buildings/house-variants.js";
+import { createOffice } from "./buildings/office.js";
+import { createOfficeMesh } from "./buildings/office-geometry.js";
+import { varyOffice } from "./buildings/office-variants.js";
 
 // Create the world with one citizen and two buildings.
 const world = createWorld();
@@ -41,6 +44,19 @@ const house = createHouse("house-1", { x: 10, y: 0, z: 10 }, 6, 42);
 const houseMesh = createHouseMesh(house);
 varyHouse(houseMesh, house.seed);
 objects.scene.add(houseMesh);
+
+// Create two commercial office entities with different seeds and capacities,
+// on open ground clear of the buildings, the house, and the road corridor.
+// Each mesh is varied by its seed so the two offices look distinct.
+const officeA = createOffice("office-1", { x: 18, y: 0, z: 22 }, 30, 3);
+const officeAMesh = createOfficeMesh(officeA);
+varyOffice(officeAMesh, officeA.seed);
+objects.scene.add(officeAMesh);
+
+const officeB = createOffice("office-2", { x: 24, y: 0, z: -6 }, 45, 777);
+const officeBMesh = createOfficeMesh(officeB);
+varyOffice(officeBMesh, officeB.seed);
+objects.scene.add(officeBMesh);
 
 // Create the camera rig with orbit controls.
 const rig = new CameraRig(renderer.domElement);

@@ -10,6 +10,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Office workplace building entity with capacity, a worker roster, job
+  positions, entry/exit points, a multi-story low-poly mesh (window grid,
+  flat roof with parapet, entrance door and signage band), and seed-based
+  procedural variation so offices are visually distinct.
 - Residential house building entity with capacity, occupants, entry/exit points,
   low-poly mesh (box + pyramid roof + windows), and seed-based procedural
   variation so houses are visually distinct.
