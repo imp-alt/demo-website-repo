@@ -10,6 +10,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Citizen entity with typed identity (stable ID, name, age, appearance seed),
+  needs fields (hunger, thirst, energy, hygiene, comfort, social, leisure),
+  and optional personality traits. Low-poly capsule mesh renders in the scene
+  with deterministic seed-based appearance variation (color, height, accessory)
+  so citizens are visually distinguishable.
 - Road network geometry: roads, intersections, pavements, and pedestrian
   crossings rendered from the navigation graph. Road meshes (asphalt),
   intersection meshes, sidewalk pavements, and crossing stripes are generated

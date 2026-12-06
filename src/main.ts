@@ -28,7 +28,7 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 document.body.appendChild(renderer.domElement);
 
 // Create the scene (includes lighting and shadow setup).
-const objects = createScene(renderer);
+const objects = createScene(renderer, world.citizen);
 
 // Build the road network from the navigation graph.
 buildRoadNetwork(objects.scene, world.navGraph);
