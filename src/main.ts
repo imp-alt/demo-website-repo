@@ -21,6 +21,9 @@ import { varyGrocery } from "./buildings/grocery-variants.js";
 import { createOffice } from "./buildings/office.js";
 import { createOfficeMesh } from "./buildings/office-geometry.js";
 import { varyOffice } from "./buildings/office-variants.js";
+import { createFactory } from "./buildings/factory.js";
+import { createFactoryMesh } from "./buildings/factory-geometry.js";
+import { varyFactory } from "./buildings/factory-variants.js";
 
 // Create the world with one citizen and two buildings.
 const world = createWorld();
@@ -102,6 +105,33 @@ const officeB = createOffice("office-2", { x: 24, y: 0, z: -6 }, 45, 777);
 const officeBMesh = createOfficeMesh(officeB);
 varyOffice(officeBMesh, officeB.seed);
 objects.scene.add(officeBMesh);
+
+// Create two factory entities with different seeds and worker capacities,
+// on open ground west of the village, clear of the buildings and the road
+// corridor. Each mesh is varied by its seed so the two factories look
+// distinct. Production logic itself belongs to M3.4; the entities only
+// carry the output data and entry/exit points.
+const factoryA = createFactory(
+  "factory-1",
+  { x: -32, y: 0, z: 30 },
+  15,
+  "electricity",
+  99
+);
+const factoryAMesh = createFactoryMesh(factoryA);
+varyFactory(factoryAMesh, factoryA.seed);
+objects.scene.add(factoryAMesh);
+
+const factoryB = createFactory(
+  "factory-2",
+  { x: -16, y: 0, z: 28 },
+  20,
+  "food",
+  123
+);
+const factoryBMesh = createFactoryMesh(factoryB);
+varyFactory(factoryBMesh, factoryB.seed);
+objects.scene.add(factoryBMesh);
 
 // Create the camera rig with orbit controls.
 const rig = new CameraRig(renderer.domElement);
