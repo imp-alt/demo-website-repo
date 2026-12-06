@@ -10,6 +10,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Grocery store building entity with capacity, a customer list, static food
+  and goods inventory, and south-entry/north-exit points; low-poly mesh
+  (box body, flat roof, storefront awning, display windows, door, sign) and
+  seed-based procedural variation (size, awning color, signage) so grocery
+  stores are visually distinct.
+- Commercial restaurant building entity with capacity, a customer list, menu
+  items, and south-entry/north-exit points; low-poly mesh (box body, flat
+  roof, awning, storefront windows, door, sign) and seed-based procedural
+  variation (size, awning color, outdoor seating, signage) so restaurants
+  are visually distinct.
 - Office workplace building entity with capacity, a worker roster, job
   positions, entry/exit points, a multi-story low-poly mesh (window grid,
   flat roof with parapet, entrance door and signage band), and seed-based

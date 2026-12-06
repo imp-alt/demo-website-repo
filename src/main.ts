@@ -10,6 +10,12 @@ import { buildRoadNetwork } from "./world/roads.js";
 import { createHouse } from "./buildings/house.js";
 import { createHouseMesh } from "./buildings/house-geometry.js";
 import { varyHouse } from "./buildings/house-variants.js";
+import { createRestaurant } from "./buildings/restaurant.js";
+import { createRestaurantMesh } from "./buildings/restaurant-geometry.js";
+import { varyRestaurant } from "./buildings/restaurant-variants.js";
+import { createGrocery } from "./buildings/grocery.js";
+import { createGroceryMesh } from "./buildings/grocery-geometry.js";
+import { varyGrocery } from "./buildings/grocery-variants.js";
 import { createOffice } from "./buildings/office.js";
 import { createOfficeMesh } from "./buildings/office-geometry.js";
 import { varyOffice } from "./buildings/office-variants.js";
@@ -44,6 +50,23 @@ const house = createHouse("house-1", { x: 10, y: 0, z: 10 }, 6, 42);
 const houseMesh = createHouseMesh(house);
 varyHouse(houseMesh, house.seed);
 objects.scene.add(houseMesh);
+
+// Create a restaurant entity and add its mesh to the scene.
+const restaurant = createRestaurant(
+  "restaurant-1",
+  { x: 14, y: 0, z: 0 },
+  20,
+  7
+);
+const restaurantMesh = createRestaurantMesh(restaurant);
+varyRestaurant(restaurantMesh, restaurant.seed);
+objects.scene.add(restaurantMesh);
+
+// Create a grocery store entity and add its mesh to the scene.
+const grocery = createGrocery("grocery-1", { x: 24, y: 0, z: 8 }, 30, 13);
+const groceryMesh = createGroceryMesh(grocery);
+varyGrocery(groceryMesh, grocery.seed);
+objects.scene.add(groceryMesh);
 
 // Create two commercial office entities with different seeds and capacities,
 // on open ground clear of the buildings, the house, and the road corridor.
