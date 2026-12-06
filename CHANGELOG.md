@@ -10,6 +10,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Residential house building entity with capacity, occupants, entry/exit points,
+  low-poly mesh (box + pyramid roof + windows), and seed-based procedural
+  variation so houses are visually distinct.
 - Pedestrian movement system: A* pathfinding with cached results, citizen
   walks at tunable speed along navigation graph edges (no teleporting), and
   renderer mesh synchronizes with simulation position each tick.
