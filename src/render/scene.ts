@@ -3,6 +3,7 @@ import { setupLighting } from "./lighting.js";
 import { configureShadows } from "./shadows.js";
 import { createCitizenMesh } from "./citizen.js";
 import { varyAppearance } from "./citizen-appearance.js";
+import { createReferenceAsset } from "./reference-asset.js";
 import type { Citizen } from "../core/types/index.js";
 
 /**
@@ -13,6 +14,8 @@ import type { Citizen } from "../core/types/index.js";
  * - Two building meshes (simple boxes) that cast shadows.
  * - One citizen mesh (low-poly capsule) that casts shadows.
  * - Lighting (ambient + hemisphere + directional with shadows).
+ * - A reference asset (low-poly house) demonstrating the art direction.
+ * - A camera positioned to view the scene.
  */
 export interface SceneObjects {
   readonly scene: THREE.Scene;
@@ -20,6 +23,7 @@ export interface SceneObjects {
   readonly citizenMesh: THREE.Mesh;
   readonly buildingAMesh: THREE.Mesh;
   readonly buildingBMesh: THREE.Mesh;
+  readonly referenceAsset: THREE.Group;
 }
 
 /** Placeholder ground color until M1.1 palette is merged. */
@@ -36,15 +40,15 @@ export function createScene(
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x87ceeb); // Sky blue
 
-  // Camera positioned to view the buildings and citizen.
+  // Camera positioned to view the buildings, citizen, and reference asset.
   const camera = new THREE.PerspectiveCamera(
     60,
     window.innerWidth / window.innerHeight,
     0.1,
     500
   );
-  camera.position.set(30, 25, 40);
-  camera.lookAt(0, 0, 10);
+  camera.position.set(20, 12, 25);
+  camera.lookAt(15, 2, 10);
 
   // Ground plane: a large flat box at y = 0.
   const groundGeometry = new THREE.BoxGeometry(100, 0.1, 100);
@@ -112,11 +116,17 @@ export function createScene(
   // Shadow configuration.
   configureShadows(renderer, directionalLight);
 
+  // Reference asset: low-poly house at x=15, z=10 (visible from camera).
+  const referenceAsset = createReferenceAsset();
+  referenceAsset.position.set(15, 0, 10);
+  scene.add(referenceAsset);
+
   return {
     scene,
     camera,
     citizenMesh,
     buildingAMesh,
     buildingBMesh,
+    referenceAsset,
   };
 }

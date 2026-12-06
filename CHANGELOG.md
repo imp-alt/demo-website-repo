@@ -28,6 +28,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   rig with orbit controls (mouse drag to rotate, scroll to zoom with smooth
   damping), lighting (ambient + hemisphere + directional), and PCF soft shadow
   maps. Buildings and citizens cast shadows onto the ground.
+- Art direction, color palette, reusable materials, geometry conventions, and
+  a reference low-poly house asset. Establishes the cohesive diorama aesthetic
+  (SimCity meets Cities: Skylines, low-poly, warm palette) and the "no gray
+  cubes" rule that all building/asset cards (M1.7–M1.19) must follow.
 - Renderer integration contract and simulation inspection interface.
   The renderer reads immutable `WorldSnapshot` objects each tick and maps
   them to `RenderEntity` transforms; the inspection API exposes typed
