@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { createWorld } from "./sim/world.js";
-import { advanceCitizen } from "./sim/movement.js";
+import { updateCitizenMovement } from "./sim/movement.js";
 import { createScene } from "./render/scene.js";
 import { updateRenderer } from "./render/renderer.js";
 import { CameraRig } from "./render/camera.js";
@@ -18,7 +18,7 @@ const clock = new FixedTickClock(tickRate);
 // Subscribe to tick events to advance the citizen.
 clock.onTick(() => {
   const dt = 1 / tickRate; // Time per tick in seconds.
-  advanceCitizen(world.citizen, world.navGraph, dt);
+  updateCitizenMovement(world.citizen, world.navGraph, dt);
 });
 
 // Create the renderer first so it can be passed to createScene for shadow config.

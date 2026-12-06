@@ -10,6 +10,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Pedestrian movement system: A* pathfinding with cached results, citizen
+  walks at tunable speed along navigation graph edges (no teleporting), and
+  renderer mesh synchronizes with simulation position each tick.
 - Citizen entity with typed identity (stable ID, name, age, appearance seed),
   needs fields (hunger, thirst, energy, hygiene, comfort, social, leisure),
   and optional personality traits. Low-poly capsule mesh renders in the scene
