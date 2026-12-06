@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { createWorld } from "./sim/world.js";
-import { updateCitizenMovement } from "./sim/movement.js";
+import { OccupancyTracker } from "./sim/occupancy.js";
+import { enterBuildingActivity } from "./sim/activities/enter-building.js";
+import { syncOccupancyMeshes } from "./render/occupancy.js";
 import { createScene } from "./render/scene.js";
 import { updateRenderer } from "./render/renderer.js";
 import { CameraRig } from "./render/camera.js";
@@ -30,10 +32,30 @@ const world = createWorld();
 const tickRate = makeTickRate(10);
 const clock = new FixedTickClock(tickRate);
 
-// Subscribe to tick events to advance the citizen.
+// Virtual occupancy: the citizen walks to building B, is occupied inside
+// for a fixed stay, then emerges at building B's exit point.
+const occupancyTracker = new OccupancyTracker();
+const enterActivity = enterBuildingActivity(world.citizen, world.buildings[1], {
+  navGraph: world.navGraph,
+  tracker: occupancyTracker,
+});
+const STAY_SECONDS = 5;
+let simTime = 0;
+let insideSince: number | null = null;
+
+// Subscribe to tick events to drive the enter-building activity.
 clock.onTick(() => {
   const dt = 1 / tickRate; // Time per tick in seconds.
-  updateCitizenMovement(world.citizen, world.navGraph, dt);
+  simTime += dt;
+  enterActivity.update(dt, simTime);
+  if (enterActivity.isInside) {
+    if (insideSince === null) {
+      insideSince = simTime;
+    } else if (simTime - insideSince >= STAY_SECONDS) {
+      enterActivity.finish(simTime);
+      insideSince = null;
+    }
+  }
 });
 
 // Create the renderer first so it can be passed to createScene for shadow config.
@@ -140,6 +162,12 @@ function animate(): void {
 
   // Update the renderer to reflect the current simulation state.
   updateRenderer(objects, world);
+
+  // Hide the citizen mesh while they are occupied inside a building.
+  syncOccupancyMeshes(
+    [{ citizen: world.citizen, mesh: objects.citizenMesh }],
+    occupancyTracker
+  );
 
   // Update camera rig (orbit damping).
   rig.update();
