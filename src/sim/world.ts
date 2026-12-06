@@ -39,8 +39,8 @@ export function createWorld(): World {
     buildingBPosition
   );
 
-  // Citizen starts at building A's entry point.
-  const citizen = createCitizen("citizen-1", "Alice", buildingA.entryPoint);
+  // Citizen starts at building A's entry point with appearance seed 42.
+  const citizen = createCitizen("citizen-1", "Alice", 42, buildingA.entryPoint);
 
   // Navigation graph: two road nodes (one near each building) connected by
   // a road edge, with door edges connecting each road node to the buildings.

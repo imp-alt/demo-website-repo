@@ -10,6 +10,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Citizen entity with typed identity (stable ID, name, age, appearance seed),
+  needs fields (hunger, thirst, energy, hygiene, comfort, social, leisure),
+  and optional personality traits. Low-poly capsule mesh renders in the scene
+  with deterministic seed-based appearance variation (color, height, accessory)
+  so citizens are visually distinguishable.
 - Base 3D scene foundation: ground plane with shadow-receiving surface, camera
   rig with orbit controls (mouse drag to rotate, scroll to zoom with smooth
   damping), lighting (ambient + hemisphere + directional), and PCF soft shadow

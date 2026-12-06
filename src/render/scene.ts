@@ -1,7 +1,10 @@
 import * as THREE from "three";
 import { setupLighting } from "./lighting.js";
 import { configureShadows } from "./shadows.js";
+import { createCitizenMesh } from "./citizen.js";
+import { varyAppearance } from "./citizen-appearance.js";
 import { createReferenceAsset } from "./reference-asset.js";
+import type { Citizen } from "../core/types/index.js";
 
 /**
  * Creates the Three.js scene for the city foundation.
@@ -9,7 +12,7 @@ import { createReferenceAsset } from "./reference-asset.js";
  * The scene contains:
  * - A ground plane (large flat box at y = 0) that receives shadows.
  * - Two building meshes (simple boxes) that cast shadows.
- * - One citizen mesh (a sphere) that casts shadows.
+ * - One citizen mesh (low-poly capsule) that casts shadows.
  * - Lighting (ambient + hemisphere + directional with shadows).
  * - A reference asset (low-poly house) demonstrating the art direction.
  * - A camera positioned to view the scene.
@@ -29,9 +32,11 @@ const GROUND_COLOR = 0x4a7c4f;
 /** Placeholder building colors until M1.1 palette is merged. */
 const BUILDING_A_COLOR = 0xd4735e;
 const BUILDING_B_COLOR = 0x5b8fa8;
-const CITIZEN_COLOR = 0xf5c842;
 
-export function createScene(renderer: THREE.WebGLRenderer): SceneObjects {
+export function createScene(
+  renderer: THREE.WebGLRenderer,
+  citizen?: Citizen
+): SceneObjects {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x87ceeb); // Sky blue
 
@@ -83,16 +88,26 @@ export function createScene(renderer: THREE.WebGLRenderer): SceneObjects {
   buildingBMesh.receiveShadow = true;
   scene.add(buildingBMesh);
 
-  // Citizen mesh: a sphere at the citizen's starting position.
-  const citizenGeometry = new THREE.SphereGeometry(0.5, 16, 16);
-  const citizenMaterial = new THREE.MeshStandardMaterial({
-    color: CITIZEN_COLOR,
-    roughness: 0.5,
-    metalness: 0.0,
-  });
-  const citizenMesh = new THREE.Mesh(citizenGeometry, citizenMaterial);
-  citizenMesh.position.set(0, 0.5, 5);
-  citizenMesh.castShadow = true;
+  // Citizen mesh: low-poly capsule with seed-based appearance variation.
+  let citizenMesh: THREE.Mesh;
+  if (citizen) {
+    citizenMesh = createCitizenMesh(citizen);
+    const seed =
+      (citizen as { identity?: { appearanceSeed: number } }).identity
+        ?.appearanceSeed ?? 0;
+    varyAppearance(citizenMesh, seed);
+  } else {
+    // Fallback placeholder if no citizen is provided.
+    const geometry = new THREE.CapsuleGeometry(0.3, 1.0, 4, 2);
+    const material = new THREE.MeshStandardMaterial({
+      color: 0xf5c842,
+      roughness: 0.6,
+      metalness: 0.0,
+    });
+    citizenMesh = new THREE.Mesh(geometry, material);
+    citizenMesh.position.set(0, 0.8, 5);
+    citizenMesh.castShadow = true;
+  }
   scene.add(citizenMesh);
 
   // Lighting setup.
