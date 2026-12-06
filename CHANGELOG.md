@@ -10,6 +10,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Medical facility building entity with patient capacity and
+  south-entry/north-exit points; low-poly civic mesh (box body, flat
+  roof, medical red cross emblem, entrance canopy, door and platform,
+  window rows) with seed-based procedural variation (size, emblem
+  placement and color) so facilities are visually distinct. Exterior
+  only; health-system behavior (treatment, patient flow) is excluded.
 - School building entity with student capacity and a schedule of
   time-of-day activity slots; low-poly civic mesh (wide body, pitched
   gable roof, clock tower with pyramid cap, entrance platform, window

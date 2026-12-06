@@ -41,6 +41,9 @@ export const ACCENT_SIGN = 0xf0c840;
 /** Warm white for light glow effects. */
 export const ACCENT_LIGHT = 0xfff4e0;
 
+/** Medical red for facility emblems and care accents. */
+export const ACCENT_MEDICAL = 0xd0453c;
+
 // ---------------------------------------------------------------------------
 // Material properties
 // ---------------------------------------------------------------------------
