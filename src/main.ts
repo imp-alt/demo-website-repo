@@ -36,6 +36,9 @@ import { varyMedical } from "./buildings/medical-variants.js";
 import { createRecreationFacility } from "./buildings/recreation.js";
 import { createRecreationFacilityMesh } from "./buildings/recreation-geometry.js";
 import { varyRecreationFacility } from "./buildings/recreation-variants.js";
+import { createWasteFacility } from "./buildings/waste.js";
+import { createWasteFacilityMesh } from "./buildings/waste-geometry.js";
+import { varyWasteFacility } from "./buildings/waste-variants.js";
 
 // Create the world with one citizen and two buildings.
 const world = createWorld();
@@ -244,6 +247,22 @@ const recreationB = createRecreationFacility(
 const recreationBMesh = createRecreationFacilityMesh(recreationB);
 varyRecreationFacility(recreationBMesh, recreationB.seed);
 objects.scene.add(recreationBMesh);
+
+// Create two waste collection facility entities with different seeds and
+// processing capacities, on open ground west of the village clear of the
+// buildings and the road corridor. Each mesh is varied by its seed so the
+// two facilities look distinct. Collection vehicles and waste-flow
+// behavior belong to M3; the entities only carry the capacity data and
+// entry/exit points.
+const wasteA = createWasteFacility("waste-1", { x: -42, y: 0, z: 40 }, 250, 64);
+const wasteAMesh = createWasteFacilityMesh(wasteA);
+varyWasteFacility(wasteAMesh, wasteA.seed);
+objects.scene.add(wasteAMesh);
+
+const wasteB = createWasteFacility("waste-2", { x: -42, y: 0, z: 4 }, 180, 305);
+const wasteBMesh = createWasteFacilityMesh(wasteB);
+varyWasteFacility(wasteBMesh, wasteB.seed);
+objects.scene.add(wasteBMesh);
 
 // Create the camera rig with orbit controls.
 const rig = new CameraRig(renderer.domElement);
