@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { createReferenceAsset } from "./reference-asset.js";
 
 /**
  * Creates the Three.js scene for the reference slice.
@@ -7,6 +8,7 @@ import * as THREE from "three";
  * - A ground plane (large flat box at y = 0).
  * - Two building meshes (simple boxes at the building positions).
  * - One citizen mesh (a sphere).
+ * - A reference asset (low-poly house) demonstrating the art direction.
  * - A camera positioned to view the scene.
  */
 export interface SceneObjects {
@@ -15,21 +17,22 @@ export interface SceneObjects {
   readonly citizenMesh: THREE.Mesh;
   readonly buildingAMesh: THREE.Mesh;
   readonly buildingBMesh: THREE.Mesh;
+  readonly referenceAsset: THREE.Group;
 }
 
 export function createScene(): SceneObjects {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x87ceeb); // Sky blue
 
-  // Camera positioned to view the buildings and citizen.
+  // Camera positioned to view the buildings, citizen, and reference asset.
   const camera = new THREE.PerspectiveCamera(
     75,
     window.innerWidth / window.innerHeight,
     0.1,
     1000
   );
-  camera.position.set(0, 15, 30);
-  camera.lookAt(0, 0, 10);
+  camera.position.set(15, 8, 20);
+  camera.lookAt(15, 2, 10);
 
   // Ground plane: a large flat box at y = 0.
   const groundGeometry = new THREE.BoxGeometry(100, 0.1, 100);
@@ -68,11 +71,17 @@ export function createScene(): SceneObjects {
   directionalLight.position.set(10, 20, 10);
   scene.add(directionalLight);
 
+  // Reference asset: low-poly house at x=15, z=10 (visible from camera).
+  const referenceAsset = createReferenceAsset();
+  referenceAsset.position.set(15, 0, 10);
+  scene.add(referenceAsset);
+
   return {
     scene,
     camera,
     citizenMesh,
     buildingAMesh,
     buildingBMesh,
+    referenceAsset,
   };
 }
