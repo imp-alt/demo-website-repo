@@ -85,7 +85,7 @@ export function graphToRoadLayout(navGraph: NavGraph): RoadLayout {
         });
         break;
 
-      case "crossing":
+      case "crossing": {
         // Determine direction based on the edge geometry.
         const dx = Math.abs(toPos.x - fromPos.x);
         const dz = Math.abs(toPos.z - fromPos.z);
@@ -98,6 +98,7 @@ export function graphToRoadLayout(navGraph: NavGraph): RoadLayout {
           width: ROAD_WIDTH,
         });
         break;
+      }
 
       case "door":
         // Door edges are not rendered as road infrastructure.
