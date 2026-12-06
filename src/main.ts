@@ -16,6 +16,9 @@ import { varyRestaurant } from "./buildings/restaurant-variants.js";
 import { createGrocery } from "./buildings/grocery.js";
 import { createGroceryMesh } from "./buildings/grocery-geometry.js";
 import { varyGrocery } from "./buildings/grocery-variants.js";
+import { createOffice } from "./buildings/office.js";
+import { createOfficeMesh } from "./buildings/office-geometry.js";
+import { varyOffice } from "./buildings/office-variants.js";
 
 // Create the world with one citizen and two buildings.
 const world = createWorld();
@@ -64,6 +67,19 @@ const grocery = createGrocery("grocery-1", { x: 24, y: 0, z: 8 }, 30, 13);
 const groceryMesh = createGroceryMesh(grocery);
 varyGrocery(groceryMesh, grocery.seed);
 objects.scene.add(groceryMesh);
+
+// Create two commercial office entities with different seeds and capacities,
+// on open ground clear of the buildings, the house, and the road corridor.
+// Each mesh is varied by its seed so the two offices look distinct.
+const officeA = createOffice("office-1", { x: 18, y: 0, z: 22 }, 30, 3);
+const officeAMesh = createOfficeMesh(officeA);
+varyOffice(officeAMesh, officeA.seed);
+objects.scene.add(officeAMesh);
+
+const officeB = createOffice("office-2", { x: 24, y: 0, z: -6 }, 45, 777);
+const officeBMesh = createOfficeMesh(officeB);
+varyOffice(officeBMesh, officeB.seed);
+objects.scene.add(officeBMesh);
 
 // Create the camera rig with orbit controls.
 const rig = new CameraRig(renderer.domElement);
