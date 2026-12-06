@@ -10,6 +10,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Waste collection facility building entity with processing capacity and
+  south-entry/north-exit points; low-poly industrial-civic mesh (processing
+  hall with vent/chimney stacks, storage bunkers, enclosed collection bay,
+  signage band, windows) with seed-based procedural variation so facilities
+  are visually distinct. Collection vehicles are excluded.
 - Recreational facility building entity with visitor capacity and
   south-entry/north-exit points; low-poly public-silhouette mesh (wide
   low body, broad low-pitched gable roof with deep eaves overhanging all
