@@ -10,6 +10,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Recreational facility building entity with visitor capacity and
+  south-entry/north-exit points; low-poly public-silhouette mesh (wide
+  low body, broad low-pitched gable roof with deep eaves overhanging all
+  sides, tall glazed bays on the south face, veranda posts on an
+  entrance platform, signage band) with seed-based procedural variation
+  (size, roof pitch, post and bay count, signage hue) so facilities are
+  visually distinct. Leisure-visit behaviour is excluded.
 - Medical facility building entity with patient capacity and
   south-entry/north-exit points; low-poly civic mesh (box body, flat
   roof, medical red cross emblem, entrance canopy, door and platform,

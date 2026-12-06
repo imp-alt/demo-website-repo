@@ -33,6 +33,9 @@ import { varySchool } from "./buildings/school-variants.js";
 import { createMedical } from "./buildings/medical.js";
 import { createMedicalMesh } from "./buildings/medical-geometry.js";
 import { varyMedical } from "./buildings/medical-variants.js";
+import { createRecreationFacility } from "./buildings/recreation.js";
+import { createRecreationFacilityMesh } from "./buildings/recreation-geometry.js";
+import { varyRecreationFacility } from "./buildings/recreation-variants.js";
 
 // Create the world with one citizen and two buildings.
 const world = createWorld();
@@ -215,6 +218,32 @@ const medicalB = createMedical("medical-2", { x: -17, y: 0, z: 17 }, 35, 501);
 const medicalBMesh = createMedicalMesh(medicalB);
 varyMedical(medicalBMesh, medicalB.seed);
 objects.scene.add(medicalBMesh);
+
+// Create two recreational facility entities with different seeds and
+// visitor capacities, on open ground south of the village clear of the
+// buildings and the road corridor. Each mesh is varied by its seed so
+// the two facilities look distinct. Leisure-visit behaviour (who visits,
+// for how long) belongs to a later milestone; the entities only carry the
+// capacity data and entry/exit points.
+const recreationA = createRecreationFacility(
+  "recreation-1",
+  { x: -14, y: 0, z: -24 },
+  120,
+  23
+);
+const recreationAMesh = createRecreationFacilityMesh(recreationA);
+varyRecreationFacility(recreationAMesh, recreationA.seed);
+objects.scene.add(recreationAMesh);
+
+const recreationB = createRecreationFacility(
+  "recreation-2",
+  { x: 16, y: 0, z: -24 },
+  60,
+  451
+);
+const recreationBMesh = createRecreationFacilityMesh(recreationB);
+varyRecreationFacility(recreationBMesh, recreationB.seed);
+objects.scene.add(recreationBMesh);
 
 // Create the camera rig with orbit controls.
 const rig = new CameraRig(renderer.domElement);
