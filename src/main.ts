@@ -3,6 +3,7 @@ import { createWorld } from "./sim/world.js";
 import { advanceCitizen } from "./sim/movement.js";
 import { createScene } from "./render/scene.js";
 import { updateRenderer } from "./render/renderer.js";
+import { CameraRig } from "./render/camera.js";
 import { FixedTickClock } from "./sim/clock/index.js";
 import { makeTickRate } from "./sim/clock/index.js";
 
@@ -19,14 +20,28 @@ clock.onTick(() => {
   advanceCitizen(world.citizen, world.navGraph, dt);
 });
 
-// Create the Three.js scene and renderer.
-const objects = createScene();
-const renderer = new THREE.WebGLRenderer();
+// Create the renderer first so it can be passed to createScene for shadow config.
+const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 document.body.appendChild(renderer.domElement);
+
+// Create the scene (includes lighting and shadow setup).
+const objects = createScene(renderer);
+
+// Create the camera rig with orbit controls.
+const rig = new CameraRig(renderer.domElement);
 
 // Start the simulation clock.
 clock.resume();
+
+// Handle window resize.
+window.addEventListener("resize", () => {
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  renderer.setSize(width, height);
+  rig.resize(width, height);
+});
 
 // Animation loop: update simulation and render.
 let lastTime = performance.now();
@@ -44,8 +59,11 @@ function animate(): void {
   // Update the renderer to reflect the current simulation state.
   updateRenderer(objects, world);
 
-  // Render the scene.
-  renderer.render(objects.scene, objects.camera);
+  // Update camera rig (orbit damping).
+  rig.update();
+
+  // Render the scene using the rig's camera.
+  renderer.render(objects.scene, rig.camera);
 }
 
 animate();

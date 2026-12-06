@@ -10,6 +10,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Base 3D scene foundation: ground plane with shadow-receiving surface, camera
+  rig with orbit controls (mouse drag to rotate, scroll to zoom with smooth
+  damping), lighting (ambient + hemisphere + directional), and PCF soft shadow
+  maps. Buildings and citizens cast shadows onto the ground.
 - Art direction, color palette, reusable materials, geometry conventions, and
   a reference low-poly house asset. Establishes the cohesive diorama aesthetic
   (SimCity meets Cities: Skylines, low-poly, warm palette) and the "no gray
@@ -22,6 +26,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   reflecting simulation state. The slice proves the scaffold contracts
   (types, clock, navigation, renderer) work together end-to-end. A headless
   test advances the simulation and asserts the citizen reaches the destination.
+- Automated test harness with headless simulation tests, determinism
+  verification, and a CI gate that runs `npm test` on every push/PR.
 - Persistence format with versioned world snapshots, localStorage persistence,
   and URL-parameter state for shareable configuration/navigation. The schema
   supports round-trip save/load and provides a migration hook for future
