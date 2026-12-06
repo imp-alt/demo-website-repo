@@ -10,6 +10,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Base 3D scene foundation: ground plane with shadow-receiving surface, camera
+  rig with orbit controls (mouse drag to rotate, scroll to zoom with smooth
+  damping), lighting (ambient + hemisphere + directional), and PCF soft shadow
+  maps. Buildings and citizens cast shadows onto the ground.
 - Renderer integration contract and simulation inspection interface.
   The renderer reads immutable `WorldSnapshot` objects each tick and maps
   them to `RenderEntity` transforms; the inspection API exposes typed
