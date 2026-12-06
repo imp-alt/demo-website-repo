@@ -39,6 +39,9 @@ import { varyRecreationFacility } from "./buildings/recreation-variants.js";
 import { createWasteFacility } from "./buildings/waste.js";
 import { createWasteFacilityMesh } from "./buildings/waste-geometry.js";
 import { varyWasteFacility } from "./buildings/waste-variants.js";
+import { createTransitFacility } from "./buildings/transit.js";
+import { createTransitFacilityMesh } from "./buildings/transit-geometry.js";
+import { varyTransitFacility } from "./buildings/transit-variants.js";
 
 // Create the world with one citizen and two buildings.
 const world = createWorld();
@@ -263,6 +266,45 @@ const wasteB = createWasteFacility("waste-2", { x: -42, y: 0, z: 4 }, 180, 305);
 const wasteBMesh = createWasteFacilityMesh(wasteB);
 varyWasteFacility(wasteBMesh, wasteB.seed);
 objects.scene.add(wasteBMesh);
+
+// Create two public transport facility entities with different seeds,
+// served routes, and timetables, on open ground west of the road
+// corridor, clear of the building clusters. The route and schedule
+// fields are data only; the full public-transport simulation (vehicles,
+// arrivals, boarding) is excluded. Each mesh is varied by its seed so
+// the two facilities look distinct.
+const transitA = createTransitFacility(
+  "transit-1",
+  { x: -32, y: 0, z: -20 },
+  40,
+  ["12", "34", "78"],
+  [
+    { startHour: 5, endHour: 10, route: "12" },
+    { startHour: 10, endHour: 13, route: "34" },
+    { startHour: 13, endHour: 18, route: "78" },
+    { startHour: 18, endHour: 23, route: "12" },
+  ],
+  77
+);
+const transitAMesh = createTransitFacilityMesh(transitA);
+varyTransitFacility(transitAMesh, transitA.seed);
+objects.scene.add(transitAMesh);
+
+const transitB = createTransitFacility(
+  "transit-2",
+  { x: -18, y: 0, z: 42 },
+  25,
+  ["5", "23"],
+  [
+    { startHour: 6, endHour: 9, route: "5" },
+    { startHour: 9, endHour: 16, route: "23" },
+    { startHour: 16, endHour: 20, route: "5" },
+  ],
+  468
+);
+const transitBMesh = createTransitFacilityMesh(transitB);
+varyTransitFacility(transitBMesh, transitB.seed);
+objects.scene.add(transitBMesh);
 
 // Create the camera rig with orbit controls.
 const rig = new CameraRig(renderer.domElement);

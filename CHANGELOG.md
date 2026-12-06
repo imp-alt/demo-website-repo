@@ -10,6 +10,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Public transport facility (bus stop/station) building entity with
+  waiting capacity, the routes it serves, and a timetable of route/time
+  windows; low-poly open-shelter silhouette (raised platform slab, canopy
+  on posts, low back panel, route signage band, benches, stop pole) with
+  seed-based procedural variation (post spacing, bench count, signage
+  hue) so facilities are visually distinct. Full public-transport
+  simulation (vehicles, arrivals, boarding) is excluded.
 - Waste collection facility building entity with processing capacity and
   south-entry/north-exit points; low-poly industrial-civic mesh (processing
   hall with vent/chimney stacks, storage bunkers, enclosed collection bay,
