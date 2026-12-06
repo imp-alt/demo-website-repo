@@ -6,6 +6,7 @@ import { updateRenderer } from "./render/renderer.js";
 import { CameraRig } from "./render/camera.js";
 import { FixedTickClock } from "./sim/clock/index.js";
 import { makeTickRate } from "./sim/clock/index.js";
+import { buildRoadNetwork } from "./world/roads.js";
 
 // Create the world with one citizen and two buildings.
 const world = createWorld();
@@ -28,6 +29,9 @@ document.body.appendChild(renderer.domElement);
 
 // Create the scene (includes lighting and shadow setup).
 const objects = createScene(renderer, world.citizen);
+
+// Build the road network from the navigation graph.
+buildRoadNetwork(objects.scene, world.navGraph);
 
 // Create the camera rig with orbit controls.
 const rig = new CameraRig(renderer.domElement);

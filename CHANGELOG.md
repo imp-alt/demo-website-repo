@@ -15,6 +15,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and optional personality traits. Low-poly capsule mesh renders in the scene
   with deterministic seed-based appearance variation (color, height, accessory)
   so citizens are visually distinguishable.
+- Road network geometry: roads, intersections, pavements, and pedestrian
+  crossings rendered from the navigation graph. Road meshes (asphalt),
+  intersection meshes, sidewalk pavements, and crossing stripes are generated
+  as Three.js meshes and added to the scene. The `graphToRoadLayout` function
+  converts the navigation graph into a structured road layout; `buildRoadNetwork`
+  creates the meshes and integrates them into the scene.
 - Base 3D scene foundation: ground plane with shadow-receiving surface, camera
   rig with orbit controls (mouse drag to rotate, scroll to zoom with smooth
   damping), lighting (ambient + hemisphere + directional), and PCF soft shadow
