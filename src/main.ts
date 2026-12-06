@@ -24,6 +24,9 @@ import { varyOffice } from "./buildings/office-variants.js";
 import { createFactory } from "./buildings/factory.js";
 import { createFactoryMesh } from "./buildings/factory-geometry.js";
 import { varyFactory } from "./buildings/factory-variants.js";
+import { createWarehouse } from "./buildings/warehouse.js";
+import { createWarehouseMesh } from "./buildings/warehouse-geometry.js";
+import { varyWarehouse } from "./buildings/warehouse-variants.js";
 
 // Create the world with one citizen and two buildings.
 const world = createWorld();
@@ -132,6 +135,32 @@ const factoryB = createFactory(
 const factoryBMesh = createFactoryMesh(factoryB);
 varyFactory(factoryBMesh, factoryB.seed);
 objects.scene.add(factoryBMesh);
+
+// Create two warehouse entities with different seeds and storage
+// capacities, on open ground west of the village near the factory
+// cluster, clear of the buildings and the road corridor. Each mesh is
+// varied by its seed so the two warehouses look distinct. Inventory
+// replenishment and delivery routes themselves belong to M3.5; the
+// entities only carry the capacity, inventory data, and entry/exit points.
+const warehouseA = createWarehouse(
+  "warehouse-1",
+  { x: -34, y: 0, z: 16 },
+  300,
+  21
+);
+const warehouseAMesh = createWarehouseMesh(warehouseA);
+varyWarehouse(warehouseAMesh, warehouseA.seed);
+objects.scene.add(warehouseAMesh);
+
+const warehouseB = createWarehouse(
+  "warehouse-2",
+  { x: -14, y: 0, z: 6 },
+  500,
+  808
+);
+const warehouseBMesh = createWarehouseMesh(warehouseB);
+varyWarehouse(warehouseBMesh, warehouseB.seed);
+objects.scene.add(warehouseBMesh);
 
 // Create the camera rig with orbit controls.
 const rig = new CameraRig(renderer.domElement);
