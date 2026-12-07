@@ -124,14 +124,16 @@ export function createTransitFacilityMesh(
   body.add(createTransitPost(postX, depth / 2 - 0.5, "transit-post-south-1"));
 
   // Signage band: the route-marker strip under the south canopy edge,
-  // facing the entry point.
+  // facing the entry point. The band is pulled in beneath the canopy and
+  // its top embeds into the canopy slab underside so it reads as a fixed
+  // part of the shelter rather than floating below the canopy edge.
   const signGeometry = new THREE.BoxGeometry(width * 0.6, 0.65, 0.14);
   const sign = new THREE.Mesh(signGeometry, signMaterial);
   sign.name = "transit-sign";
   sign.position.set(
     0,
-    PLATFORM_HEIGHT + POST_HEIGHT - 0.55,
-    depth / 2 + CANOPY_OVERHANG + 0.07
+    PLATFORM_HEIGHT + POST_HEIGHT - 0.175,
+    depth / 2 + CANOPY_OVERHANG - 0.2
   );
   sign.castShadow = true;
   sign.receiveShadow = true;

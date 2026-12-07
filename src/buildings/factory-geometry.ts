@@ -142,6 +142,8 @@ export function createFlatRoof(
  *
  * A row of tilted slabs spans the roof, each rising toward the north so
  * the silhouette reads as an industrial workshop rather than a shop.
+ * Each slab's low edge is seated into the wall top and a vertical riser
+ * closes its high edge down to the wall top, so no gap is visible.
  *
  * @param width - Body width (X extent).
  * @param depth - Body depth (Z extent).
@@ -158,17 +160,47 @@ export function createSawtoothRoof(
 
   const toothDepth = (depth + 0.4) / SAWTOOTH_TEETH;
   const slabLength = toothDepth * 1.1;
+  const slabThickness = 0.15;
   const tilt = 0.35; // Radians; > 0 lowers the +Z (south) edge.
-  const slabY = wallTopY + 0.55;
+  const halfL = slabLength / 2;
 
-  const slabGeometry = new THREE.BoxGeometry(width + 0.2, 0.15, slabLength);
+  // Seat the slab's low (south) edge 0.1 below the wall top so each tooth
+  // intersects the walls instead of hovering above them.
+  const lowEdgeY = wallTopY - 0.1;
+  const slabY =
+    lowEdgeY + halfL * Math.sin(tilt) - (slabThickness / 2) * Math.cos(tilt);
+  // The high (north) edge top surface, used to size the riser that closes
+  // the gap between the slab and the wall top.
+  const highEdgeY = lowEdgeY + slabLength * Math.sin(tilt);
+  const highEdgeZ = -halfL * Math.cos(tilt); // Offset from the slab center.
+
+  const slabGeometry = new THREE.BoxGeometry(
+    width + 0.2,
+    slabThickness,
+    slabLength
+  );
+  const riserGeometry = new THREE.BoxGeometry(
+    width + 0.2,
+    highEdgeY - wallTopY + 0.3,
+    0.16
+  );
   for (let i = 0; i < SAWTOOTH_TEETH; i++) {
+    const zc = -depth / 2 - 0.2 + (i + 0.5) * toothDepth;
     const slab = new THREE.Mesh(slabGeometry, roofMaterial);
     slab.rotation.x = tilt;
-    slab.position.set(0, slabY, -depth / 2 - 0.2 + (i + 0.5) * toothDepth);
+    slab.position.set(0, slabY, zc);
     slab.castShadow = true;
     slab.receiveShadow = true;
     roof.add(slab);
+
+    // Riser: a vertical panel at the tooth's high edge closing it down to
+    // the wall top (sunk 0.2 into the wall, its top meeting the slab), so
+    // no gap is visible between the tilted slab and the wall.
+    const riser = new THREE.Mesh(riserGeometry, roofMaterial);
+    riser.position.set(0, (wallTopY - 0.2 + highEdgeY) / 2, zc + highEdgeZ);
+    riser.castShadow = true;
+    riser.receiveShadow = true;
+    roof.add(riser);
   }
 
   return roof;
@@ -178,7 +210,9 @@ export function createSawtoothRoof(
  * Creates one chimney stack for a factory roof.
  *
  * The stack is a low-poly tapered cylinder in the trunk brown, rising
- * from the wall top so it reads as penetrating the roof.
+ * from the wall top so it reads as penetrating the roof. The base is
+ * sunk 0.25 below the wall top so the stack stays embedded under either
+ * the flat slab or the sawtooth slabs.
  *
  * @param x - Body-local X offset from the body center.
  * @param z - Body-local Z offset from the body center.
@@ -200,7 +234,7 @@ export function createChimney(
   );
   const chimney = new THREE.Mesh(chimneyGeometry, trunkMaterial);
   chimney.name = name;
-  chimney.position.set(x, wallTopY + CHIMNEY_HEIGHT / 2, z);
+  chimney.position.set(x, wallTopY + CHIMNEY_HEIGHT / 2 - 0.25, z);
   chimney.castShadow = true;
   chimney.receiveShadow = true;
   return chimney;
