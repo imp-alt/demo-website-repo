@@ -9,6 +9,9 @@ import { CameraRig } from "./render/camera.js";
 import { FixedTickClock } from "./sim/clock/index.js";
 import { makeTickRate } from "./sim/clock/index.js";
 import { buildRoadNetwork } from "./world/roads.js";
+import { graphToRoadLayout } from "./nav/roads.js";
+import { buildStreetFurniture } from "./world/furniture/furniture.js";
+import { buildVegetation } from "./world/vegetation/vegetation.js";
 import { createHouse } from "./buildings/house.js";
 import { createHouseMesh } from "./buildings/house-geometry.js";
 import { varyHouse } from "./buildings/house-variants.js";
@@ -90,6 +93,15 @@ const objects = createScene(renderer, world.citizen);
 
 // Build the road network from the navigation graph.
 buildRoadNetwork(objects.scene, world.navGraph);
+
+// Line the streets with street furniture and vegetation. Both are placed
+// deterministically from the road layout with fixed seeds, so the same world
+// always renders the same verge detail.
+const roadLayout = graphToRoadLayout(world.navGraph);
+const FURNITURE_SEED = 20250214;
+const VEGETATION_SEED = 777001;
+buildStreetFurniture(objects.scene, roadLayout, FURNITURE_SEED);
+buildVegetation(objects.scene, roadLayout, VEGETATION_SEED);
 
 // Create a residential house entity and add its mesh to the scene.
 const house = createHouse("house-1", { x: 10, y: 0, z: 10 }, 6, 42);

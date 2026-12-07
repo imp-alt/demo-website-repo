@@ -10,6 +10,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Streets are lined with street furniture and vegetation: streetlights,
+  benches, signs, bins, and fences along the verges, with trees and bushes
+  near corners and intersections. Placements are deterministic per world
+  seed, varied in kind and scale, and instanced or geometry-shared for
+  performance in the warm palette, so streets read as lived-in rather
+  than gray placeholders.
+
 - Municipal service buildings (depot and utility office) with service
   capacity and south-entry/north-exit points; low-poly civic silhouettes
   — depot with pitched gable roof, vehicle-bay door and apron, roof
