@@ -159,11 +159,23 @@ export function createWindowGrid(
     WINDOW_HEIGHT,
     WINDOW_INSET
   );
+  // Side panes carry the inset on X so east/west windows lie flush in
+  // the wall plane instead of sticking out sideways.
+  const sidePaneGeometry = new THREE.BoxGeometry(
+    WINDOW_INSET,
+    WINDOW_HEIGHT,
+    WINDOW_WIDTH
+  );
   const spacingX = width / columns;
   const spacingZ = depth / columns;
 
-  const addPane = (x: number, y: number, z: number): void => {
-    const pane = new THREE.Mesh(paneGeometry, windowMaterial);
+  const addPane = (
+    x: number,
+    y: number,
+    z: number,
+    geometry: THREE.BufferGeometry = paneGeometry
+  ): void => {
+    const pane = new THREE.Mesh(geometry, windowMaterial);
     pane.position.set(x, y, z);
     pane.castShadow = false;
     pane.receiveShadow = false;
@@ -191,8 +203,8 @@ export function createWindowGrid(
     // East (+X) and west (-X) faces: panes spread along Z.
     for (let col = 0; col < columns; col++) {
       const z = (col + 0.5) * spacingZ - depth / 2;
-      addPane(width / 2 + WINDOW_INSET / 2, y, z);
-      addPane(-(width / 2 + WINDOW_INSET / 2), y, z);
+      addPane(width / 2 + WINDOW_INSET / 2, y, z, sidePaneGeometry);
+      addPane(-(width / 2 + WINDOW_INSET / 2), y, z, sidePaneGeometry);
     }
   }
 

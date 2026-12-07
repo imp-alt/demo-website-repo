@@ -382,10 +382,12 @@ export function createDepotVent(
   );
   const vent = new THREE.Mesh(ventGeometry, trunkMaterial);
   vent.name = name;
-  // The ridge runs along X at z = 0, so the vent base sits at the ridge
-  // height rather than the eave height.
+  // The ridge runs along X at z = 0, so the vent is centered on the
+  // ridge; its base is sunk 0.25 below the ridge height so the box
+  // intersects both gable slabs instead of touching only at the ridge
+  // line.
   const ridgeY = wallTopY + DEPOT_GABLE_HEIGHT;
-  vent.position.set(x, ridgeY + DEPOT_VENT_HEIGHT / 2, 0);
+  vent.position.set(x, ridgeY + DEPOT_VENT_HEIGHT / 2 - 0.25, 0);
   vent.castShadow = true;
   vent.receiveShadow = true;
   return vent;

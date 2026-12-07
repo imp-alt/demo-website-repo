@@ -159,6 +159,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `README.md`, `CONTRIBUTING.md` and `AGENTS.md` rewritten to describe the new
   build-based architecture.
 
+### Fixed
+
+- Building windows now sit flush in their wall plane on every facade
+  instead of some panes sticking out sideways, and facade attachments —
+  roofs, awnings, signage, doors, docks, silos, towers, emblems, canopies,
+  vents, and chimneys — are solidly attached to the building volume at
+  every seed variation, so buildings read as single cohesive structures.
+
 ## [0.1.0]
 
 ### Added
