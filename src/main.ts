@@ -5,6 +5,7 @@ import { enterBuildingActivity } from "./sim/activities/enter-building.js";
 import { syncOccupancyMeshes } from "./render/occupancy.js";
 import { createScene } from "./render/scene.js";
 import { updateRenderer } from "./render/renderer.js";
+import { DayNightSystem } from "./render/daynight/daynight.js";
 import { CameraRig } from "./render/camera.js";
 import { FixedTickClock } from "./sim/clock/index.js";
 import { makeTickRate } from "./sim/clock/index.js";
@@ -353,6 +354,10 @@ objects.scene.add(municipalOfficeMesh);
 // Create the camera rig with orbit controls.
 const rig = new CameraRig(renderer.domElement);
 
+// Day/night cycle: one in-world day every two real minutes, starting in the
+// afternoon so the first view is daylight and night arrives shortly after.
+const dayNight = new DayNightSystem({ secondsPerDay: 120, startHour: 14 });
+
 // Start the simulation clock.
 clock.resume();
 
@@ -376,6 +381,10 @@ function animate(): void {
 
   // Advance the simulation clock by the elapsed time.
   clock.update(elapsed);
+
+  // Advance and apply the day/night cycle (sky, lights, emissives).
+  dayNight.advance(elapsed);
+  dayNight.apply(objects.scene, objects.lights);
 
   // Update the renderer to reflect the current simulation state.
   updateRenderer(objects, world);

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { setupLighting } from "./lighting.js";
+import { setupLighting, type SceneLights } from "./lighting.js";
 import { configureShadows } from "./shadows.js";
 import { createCitizenMesh } from "./citizen.js";
 import { varyAppearance } from "./citizen-appearance.js";
@@ -24,6 +24,8 @@ export interface SceneObjects {
   readonly buildingAMesh: THREE.Mesh;
   readonly buildingBMesh: THREE.Mesh;
   readonly referenceAsset: THREE.Group;
+  /** The scene lights, modulated per frame by the day/night system. */
+  readonly lights: SceneLights;
 }
 
 /** Placeholder ground color until M1.1 palette is merged. */
@@ -111,10 +113,10 @@ export function createScene(
   scene.add(citizenMesh);
 
   // Lighting setup.
-  const directionalLight = setupLighting(scene);
+  const lights = setupLighting(scene);
 
   // Shadow configuration.
-  configureShadows(renderer, directionalLight);
+  configureShadows(renderer, lights.directional);
 
   // Reference asset: low-poly house at x=15, z=10 (visible from camera).
   const referenceAsset = createReferenceAsset();
@@ -128,5 +130,6 @@ export function createScene(
     buildingAMesh,
     buildingBMesh,
     referenceAsset,
+    lights,
   };
 }

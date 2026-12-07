@@ -1,12 +1,19 @@
 import * as THREE from "three";
 
+/** The three scene lights the day/night system modulates. */
+export interface SceneLights {
+  readonly ambient: THREE.AmbientLight;
+  readonly hemi: THREE.HemisphereLight;
+  readonly directional: THREE.DirectionalLight;
+}
+
 /**
  * Sets up scene lighting: ambient, hemisphere, and directional (with shadows).
  *
- * Returns the directional light so that shadows.ts can configure its shadow
- * camera frustum.
+ * Returns the light bundle so the day/night system can modulate all three;
+ * shadows.ts configures the directional light's shadow camera frustum.
  */
-export function setupLighting(scene: THREE.Scene): THREE.DirectionalLight {
+export function setupLighting(scene: THREE.Scene): SceneLights {
   // Ambient light for baseline visibility.
   const ambient = new THREE.AmbientLight(0xffffff, 0.4);
   scene.add(ambient);
@@ -22,5 +29,5 @@ export function setupLighting(scene: THREE.Scene): THREE.DirectionalLight {
   directional.castShadow = true;
   scene.add(directional);
 
-  return directional;
+  return { ambient, hemi, directional };
 }

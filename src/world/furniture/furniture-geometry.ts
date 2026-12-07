@@ -16,8 +16,10 @@ export interface FurniturePart {
   readonly castsShadow: boolean;
 }
 
-/** Lamp-head material: warm light glow from the palette, slightly emissive. */
-const lampMaterial = new THREE.MeshStandardMaterial({
+/** Lamp-head material: warm light glow from the palette, emissive.
+ * Exported so the day/night system can drive its emissiveIntensity; the
+ * values here are the fully-lit baseline. */
+export const lampMaterial = new THREE.MeshStandardMaterial({
   color: ACCENT_LIGHT,
   emissive: ACCENT_LIGHT,
   emissiveIntensity: 0.5,
