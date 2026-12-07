@@ -8,6 +8,7 @@ import {
   GROUND_GRASS,
   ACCENT_WINDOW,
   ACCENT_SIGN,
+  ACCENT_LIGHT,
   BUILDING_WALL_ROUGHNESS,
   BUILDING_WALL_METALNESS,
   BUILDING_ROOF_ROUGHNESS,
@@ -72,9 +73,13 @@ export const groundMaterial = new THREE.MeshStandardMaterial({
   metalness: GROUND_METALNESS,
 });
 
-/** Window / glass accent material — bright blue, slightly glossy. */
+/** Window / glass accent material — bright blue, slightly glossy.
+ * Emissive glow (ACCENT_LIGHT) is driven from zero intensity by the
+ * day/night system so windows light up at night. */
 export const windowMaterial = new THREE.MeshStandardMaterial({
   color: ACCENT_WINDOW,
+  emissive: ACCENT_LIGHT,
+  emissiveIntensity: 0,
   roughness: ACCENT_ROUGHNESS,
   metalness: ACCENT_METALNESS,
 });

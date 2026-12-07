@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { windowMaterial } from "../render/materials.js";
 
 /**
  * Deterministically varies a house mesh based on a seed.
@@ -64,11 +65,8 @@ export function varyHouse(mesh: THREE.Group, seed: number): THREE.Group {
   // We'll place them symmetrically on the front face.
   const frontFaceZ = 2.05; // Approximate front face position.
   const windowGeometry = new THREE.BoxGeometry(0.8, 0.8, 0.1);
-  const windowMaterial = new THREE.MeshStandardMaterial({
-    color: 0x6ec4e8,
-    roughness: 0.3,
-    metalness: 0.1,
-  });
+  // Shared window material, so varied windows glow with the day/night cycle
+  // like every other building window.
 
   while (existingWindows.length < windowCount) {
     const idx = existingWindows.length;

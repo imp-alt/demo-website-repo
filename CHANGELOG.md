@@ -10,6 +10,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The city runs on a day/night cycle: the sky shifts from day blue through
+  warm dusk to deep night as the sun arcs across the scene. At night,
+  building windows and streetlights glow warmly while the ambient light
+  fades; transitions between day and night are smooth in both directions.
+
 - Streets are lined with street furniture and vegetation: streetlights,
   benches, signs, bins, and fences along the verges, with trees and bushes
   near corners and intersections. Placements are deterministic per world
