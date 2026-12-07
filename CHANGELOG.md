@@ -10,6 +10,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Municipal service buildings (depot and utility office) with service
+  capacity and south-entry/north-exit points; low-poly civic silhouettes
+  — depot with pitched gable roof, vehicle-bay door and apron, roof
+  vents; utility office with service counter, glazed service window,
+  annex wing, and utility meter boxes — each with named functional props
+  and seed-based procedural variation (size, prop counts, signage hue)
+  so facilities are visually distinct. Service logic depth is excluded.
+
 - Public transport facility (bus stop/station) building entity with
   waiting capacity, the routes it serves, and a timetable of route/time
   windows; low-poly open-shelter silhouette (raised platform slab, canopy
