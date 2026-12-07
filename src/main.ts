@@ -42,6 +42,9 @@ import { varyWasteFacility } from "./buildings/waste-variants.js";
 import { createTransitFacility } from "./buildings/transit.js";
 import { createTransitFacilityMesh } from "./buildings/transit-geometry.js";
 import { varyTransitFacility } from "./buildings/transit-variants.js";
+import { createMunicipalBuilding } from "./buildings/municipal.js";
+import { createMunicipalBuildingMesh } from "./buildings/municipal-geometry.js";
+import { varyMunicipalBuilding } from "./buildings/municipal-variants.js";
 
 // Create the world with one citizen and two buildings.
 const world = createWorld();
@@ -305,6 +308,35 @@ const transitB = createTransitFacility(
 const transitBMesh = createTransitFacilityMesh(transitB);
 varyTransitFacility(transitBMesh, transitB.seed);
 objects.scene.add(transitBMesh);
+
+// Create two municipal service buildings — a depot and a utility
+// office — with different seeds and service capacities, on open ground
+// east of the village, clear of the building clusters and the road
+// corridor. Each mesh is varied by its seed so the two facilities look
+// distinct. Service logic depth (vehicle dispatch, service-request
+// handling) is excluded; the entities only carry the kind, capacity
+// data, and entry/exit points.
+const municipalDepot = createMunicipalBuilding(
+  "municipal-depot",
+  { x: 32, y: 0, z: 34 },
+  12,
+  "depot",
+  214
+);
+const municipalDepotMesh = createMunicipalBuildingMesh(municipalDepot);
+varyMunicipalBuilding(municipalDepotMesh, municipalDepot.seed);
+objects.scene.add(municipalDepotMesh);
+
+const municipalOffice = createMunicipalBuilding(
+  "municipal-utility-office",
+  { x: 38, y: 0, z: 8 },
+  40,
+  "utility-office",
+  651
+);
+const municipalOfficeMesh = createMunicipalBuildingMesh(municipalOffice);
+varyMunicipalBuilding(municipalOfficeMesh, municipalOffice.seed);
+objects.scene.add(municipalOfficeMesh);
 
 // Create the camera rig with orbit controls.
 const rig = new CameraRig(renderer.domElement);
