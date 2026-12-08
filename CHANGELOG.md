@@ -15,6 +15,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   — so what a citizen did recently can be inspected without memory
   growing without bound.
 
+- Interrupted activities release their reservations and open occupancy
+  records, and citizens re-decide cleanly: the next decision never
+  re-targets the destination that closed, filled up, or proved
+  unreachable, so no seat is leaked and no citizen is left stuck inside
+  a building.
 - Citizens pursue leisure — walks, park visits, socializing, visiting a
   friend, or resting — chosen by personality and need urgency, so each
   citizen's free time differs. Parks draw crowds by proximity and
