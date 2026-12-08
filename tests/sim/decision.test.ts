@@ -306,3 +306,87 @@ describe("decision: relationships drive socializing and visiting", () => {
     expect(decideActivity(ctx)).toEqual(decideActivity(ctx));
   });
 });
+
+describe("decision: job-seeking needs unemployment and an open vacancy", () => {
+  const INDUSTRIOUS = {
+    sociability: 0,
+    industriousness: 1,
+    adventurousness: 0,
+  };
+
+  it("an unemployed citizen with an open vacancy chooses job-seek at the vacancy-holding candidate", () => {
+    const decision = decideActivity(
+      makeContext({
+        needs: { ...ZERO_NEEDS },
+        personality: INDUSTRIOUS,
+        workBuildingId: null,
+        openVacancies: ["restaurant"],
+      })
+    );
+
+    expect(decision.activityId).toBe("job-seek");
+    // The only candidate holding an open vacancy.
+    expect(decision.destinationBuildingId).toBe("restaurant");
+    expect(decision.reasons.join(" ")).toContain("open vacancy");
+  });
+
+  it("marks job-seek ineligible for an employed citizen with a readable reason", () => {
+    const decision = decideActivity(
+      makeContext({
+        needs: { ...ZERO_NEEDS },
+        personality: INDUSTRIOUS,
+        workBuildingId: "restaurant",
+        openVacancies: ["restaurant"],
+      })
+    );
+
+    const seek = decision.scores.find((s) => s.activityId === "job-seek")!;
+    expect(seek.eligible).toBe(false);
+    expect(seek.ineligibleReason).toContain("already employed");
+    expect(decision.activityId).not.toBe("job-seek");
+  });
+
+  it("marks job-seek ineligible without open vacancies, leaving prior behaviour intact", () => {
+    const decision = decideActivity(
+      makeContext({
+        needs: { ...ZERO_NEEDS },
+        personality: INDUSTRIOUS,
+        workBuildingId: null,
+      })
+    );
+
+    const seek = decision.scores.find((s) => s.activityId === "job-seek")!;
+    expect(seek.eligible).toBe(false);
+    expect(seek.ineligibleReason).toContain("no open vacancy");
+    expect(decision.activityId).not.toBe("job-seek");
+  });
+
+  it("marks job-seek ineligible when the vacancy is not at a candidate that can host it", () => {
+    const decision = decideActivity(
+      makeContext({
+        needs: { ...ZERO_NEEDS },
+        personality: INDUSTRIOUS,
+        workBuildingId: null,
+        // A civic building holds the vacancy, but job-seek is hosted by
+        // commercial buildings only.
+        openVacancies: ["park"],
+      })
+    );
+
+    const seek = decision.scores.find((s) => s.activityId === "job-seek")!;
+    expect(seek.eligible).toBe(false);
+    expect(seek.ineligibleReason).toContain("no open vacancy");
+  });
+
+  it("job-seek decisions stay deterministic", () => {
+    const ctx = makeContext({
+      needs: { ...ZERO_NEEDS },
+      personality: INDUSTRIOUS,
+      openVacancies: ["restaurant"],
+      seed: 7,
+      decisionIndex: 3,
+    });
+
+    expect(decideActivity(ctx)).toEqual(decideActivity(ctx));
+  });
+});

@@ -58,6 +58,16 @@ export const ACTIVITY_CATALOG: readonly ActivityDefinition[] = [
     requiresWorkplace: true,
   },
   {
+    id: "job-seek",
+    label: "look for a job",
+    relieves: {},
+    hostBuildingTypes: ["commercial"],
+    personalityBias: { industriousness: 0.6 },
+    cost: 0,
+    requiresWorkplace: false,
+    requiresOpenVacancy: true,
+  },
+  {
     id: "socialize",
     label: "socialize with others",
     relieves: { social: 1.0 },

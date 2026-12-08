@@ -7,6 +7,11 @@ export type {
 } from "./types.js";
 export type { BusinessFinancesState } from "../sim/economy/business/index.js";
 export type {
+  EmploymentState,
+  FilledPosition,
+  VacancyState,
+} from "../sim/economy/employment/index.js";
+export type {
   ProductionState,
   StorageState,
 } from "../sim/economy/production/index.js";

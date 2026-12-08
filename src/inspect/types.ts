@@ -7,6 +7,10 @@ import type {
 import type { ClockState, TickId } from "../sim/clock/index.js";
 import type { BusinessFinancesState } from "../sim/economy/business/index.js";
 import type {
+  EmploymentState,
+  VacancyState,
+} from "../sim/economy/employment/index.js";
+import type {
   ProductionState,
   StorageState,
 } from "../sim/economy/production/index.js";
@@ -185,6 +189,23 @@ export interface InspectionAPI {
    * Returns null if the business has no financial history.
    */
   getBusinessFinances(businessId: string): BusinessFinancesState | null;
+
+  /**
+   * Get the vacancy state of a business — the positions still open for
+   * application, in posting order, and the positions already filled, with
+   * the citizen holding each filled position.
+   *
+   * Returns null if the business has posted no vacancies.
+   */
+  getVacancies(businessId: string): VacancyState | null;
+
+  /**
+   * Get the employment state of a citizen — the business and position the
+   * citizen fills through a filled vacancy.
+   *
+   * Returns null if the citizen holds no employment record.
+   */
+  getEmployment(citizenId: string): EmploymentState | null;
 
   /**
    * Get the production state of a registered factory — the resource it
