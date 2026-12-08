@@ -10,6 +10,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Districts and the city have an environmental cleanliness metric: a
+  district's cleanliness drops as its bins and building storage
+  accumulate garbage and rises once collection withdraws it, bounded at
+  fully clean and filthy, and each district's and the city's cleanliness
+  can be inspected.
+
 - Businesses post job vacancies and unemployed citizens choose to seek
   work: a job-seek decision fills the oldest open vacancy, assigns the
   citizen a workplace, and each business's vacancies and each citizen's
