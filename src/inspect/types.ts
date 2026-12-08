@@ -10,6 +10,10 @@ import type {
   ProductionState,
   StorageState,
 } from "../sim/economy/production/index.js";
+import type {
+  WasteGenerationState,
+  WasteContainerState,
+} from "../sim/waste/generation/index.js";
 
 /**
  * Current state of a citizen, as exposed by the inspection API.
@@ -202,4 +206,26 @@ export interface InspectionAPI {
    * List the IDs of every factory registered for resource production.
    */
   listFactoryIds(): readonly string[];
+
+  /**
+   * Get the waste-generation state of a registered source — a citizen or
+   * business — the units its activities generated, the units its container
+   * stored, and the units the container refused.
+   *
+   * Returns null if the source is not registered for waste generation.
+   */
+  getWasteGeneration(sourceId: string): WasteGenerationState | null;
+
+  /**
+   * Get the state of a waste container — its kind, capacity, contents,
+   * stored total, and units refused while full.
+   *
+   * Returns null if no container with that id is registered.
+   */
+  getWasteContainer(containerId: string): WasteContainerState | null;
+
+  /**
+   * List the IDs of every registered waste container.
+   */
+  listWasteContainerIds(): readonly string[];
 }

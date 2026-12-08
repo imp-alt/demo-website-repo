@@ -10,3 +10,8 @@ export type {
   ProductionState,
   StorageState,
 } from "../sim/economy/production/index.js";
+export type {
+  WasteGenerationState,
+  WasteContainerState,
+  WasteContainerKind,
+} from "../sim/waste/generation/index.js";
