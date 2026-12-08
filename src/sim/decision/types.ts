@@ -13,6 +13,7 @@ export type ActivityId =
   | "hygiene"
   | "work"
   | "socialize"
+  | "visit-friend"
   | "leisure"
   | "rest";
 
@@ -45,6 +46,23 @@ export interface ActivityDefinition {
   readonly cost: number;
   /** True when the citizen must have a workplace assigned to perform it. */
   readonly requiresWorkplace: boolean;
+  /**
+   * True when the citizen must have at least one friend whose home is
+   * among the candidate buildings to perform it (see `friends` on the
+   * decision context). Activities without this flag ignore friendships.
+   */
+  readonly requiresFriend?: boolean;
+}
+
+/**
+ * A friend of the deciding citizen, as seen by the decision module.
+ *
+ * `homeBuildingId` is the friend's home, or null when it is unknown; the
+ * decision module uses it to prefer visiting friends at their homes.
+ */
+export interface FriendRef {
+  readonly id: string;
+  readonly homeBuildingId: string | null;
 }
 
 /**
@@ -80,6 +98,12 @@ export interface DecisionContext {
   readonly seed: number;
   /** 0-based index of this decision within the citizen's decision stream. */
   readonly decisionIndex: number;
+  /**
+   * The citizen's friends, used to boost socializing and to pick friend
+   * homes as destinations. Absent or empty means no friends, and every
+   * decision behaves exactly as before friendships existed.
+   */
+  readonly friends?: readonly FriendRef[];
 }
 
 /**
@@ -96,9 +120,12 @@ export interface ActivityScore {
   readonly needScore: number;
   /** Sum of personality trait × bias across biased traits. */
   readonly personalityScore: number;
+  /** Capped bonus from the citizen's friends; 0 when the activity is not
+   *  friendship-driven or the citizen has no friends. */
+  readonly bondScore: number;
   /** Deterministic seeded jitter in [0, JITTER_MAX). */
   readonly jitter: number;
-  /** needScore + personalityScore + jitter. */
+  /** needScore + personalityScore + bondScore + jitter. */
   readonly total: number;
 }
 

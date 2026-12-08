@@ -227,3 +227,82 @@ describe("decision: determinism and population variety", () => {
     }
   });
 });
+
+describe("decision: relationships drive socializing and visiting", () => {
+  const FRIENDS = [
+    { id: "bob", homeBuildingId: "home" },
+    { id: "carol", homeBuildingId: "home" },
+  ];
+
+  it("friends add a capped bond bonus to socializing, visible in the score", () => {
+    const needs = { ...ZERO_NEEDS, social: 0.5 };
+
+    const withoutFriends = decideActivity(makeContext({ needs }));
+    const withFriends = decideActivity(
+      makeContext({ needs, friends: FRIENDS })
+    );
+
+    const socialWithout = withoutFriends.scores.find(
+      (s) => s.activityId === "socialize"
+    )!;
+    const socialWith = withFriends.scores.find(
+      (s) => s.activityId === "socialize"
+    )!;
+
+    expect(socialWithout.bondScore).toBe(0);
+    expect(socialWith.bondScore).toBeGreaterThan(0);
+    // The bond component is exactly what separates the two totals.
+    expect(socialWith.total - socialWithout.total).toBeCloseTo(
+      socialWith.bondScore
+    );
+    expect(withFriends.reasons.join(" ")).toContain("bob");
+  });
+
+  it("visits a friend at the friend's home when a friend's home is a candidate", () => {
+    const decision = decideActivity(
+      makeContext({
+        needs: { ...ZERO_NEEDS, social: 0.9 },
+        candidates: [{ id: "home", type: "residential" }],
+        friends: [{ id: "bob", homeBuildingId: "home" }],
+      })
+    );
+
+    expect(decision.activityId).toBe("visit-friend");
+    expect(decision.destinationBuildingId).toBe("home");
+    expect(decision.reasons.join(" ")).toContain("bob");
+  });
+
+  it("marks visit-friend ineligible with a readable reason when there are no friends", () => {
+    const decision = decideActivity(
+      makeContext({ needs: { ...ZERO_NEEDS, social: 0.9 } })
+    );
+
+    const visit = decision.scores.find((s) => s.activityId === "visit-friend")!;
+    expect(visit.eligible).toBe(false);
+    expect(visit.ineligibleReason).toContain("no friend to visit");
+  });
+
+  it("marks visit-friend ineligible when no friend's home is among the candidates", () => {
+    const decision = decideActivity(
+      makeContext({
+        needs: { ...ZERO_NEEDS, social: 0.9 },
+        friends: [{ id: "bob", homeBuildingId: "somewhere-else" }],
+      })
+    );
+
+    const visit = decision.scores.find((s) => s.activityId === "visit-friend")!;
+    expect(visit.eligible).toBe(false);
+    expect(visit.ineligibleReason).toContain("no friend to visit");
+  });
+
+  it("decisions with friends stay deterministic", () => {
+    const ctx = makeContext({
+      needs: { ...ZERO_NEEDS, social: 0.6 },
+      friends: FRIENDS,
+      seed: 11,
+      decisionIndex: 2,
+    });
+
+    expect(decideActivity(ctx)).toEqual(decideActivity(ctx));
+  });
+});

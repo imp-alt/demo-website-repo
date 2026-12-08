@@ -23,6 +23,14 @@ import type {
 const JITTER_MAX = 0.25;
 
 /**
+ * Utility bonus per friend added to socializing, and the cap on the
+ * total. Capped so a large social circle cannot outscore a genuinely
+ * urgent need; deterministic (friend count only, no randomness).
+ */
+const BOND_BONUS_PER_FRIEND = 0.15;
+const BOND_BONUS_MAX = 0.45;
+
+/**
  * FNV-1a-style 32-bit hash over the string form of the jitter inputs.
  * Deterministic across runs and platforms (no Math.random, no Date).
  */
@@ -70,9 +78,37 @@ function eligibleCandidates(
   return ctx.candidates.filter((building) => hostsActivity(building, activity));
 }
 
+/** Ids of the candidate buildings that are a friend's home. */
+function friendHomesAmongCandidates(ctx: DecisionContext): readonly string[] {
+  const friendIds = new Set(
+    (ctx.friends ?? [])
+      .map((friend) => friend.homeBuildingId)
+      .filter((id): id is string => id !== null)
+  );
+  return ctx.candidates
+    .filter((building) => friendIds.has(building.id))
+    .map((building) => building.id);
+}
+
+/** Capped friendship bonus for socializing; 0 without friends. */
+function bondBonusFor(
+  activity: ActivityDefinition,
+  ctx: DecisionContext
+): number {
+  if (activity.id !== "socialize") {
+    return 0;
+  }
+  const friendCount = ctx.friends?.length ?? 0;
+  if (friendCount === 0) {
+    return 0;
+  }
+  return Math.min(friendCount * BOND_BONUS_PER_FRIEND, BOND_BONUS_MAX);
+}
+
 /**
  * Score one activity against the context: need urgency × relief, plus
- * personality bias, plus seeded jitter, with an eligibility verdict.
+ * personality bias, plus a capped friendship bonus for socializing, plus
+ * seeded jitter, with an eligibility verdict.
  */
 function scoreActivity(
   activity: ActivityDefinition,
@@ -91,6 +127,8 @@ function scoreActivity(
     }
   }
 
+  const bondScore = bondBonusFor(activity, ctx);
+
   const jitter = jitterFor(ctx, activity.id);
 
   let ineligibleReason: string | null = null;
@@ -98,6 +136,12 @@ function scoreActivity(
     ineligibleReason = `cannot afford: costs ${activity.cost}, has ${ctx.money}`;
   } else if (activity.requiresWorkplace && ctx.workBuildingId === null) {
     ineligibleReason = "no workplace assigned";
+  } else if (
+    activity.requiresFriend &&
+    friendHomesAmongCandidates(ctx).length === 0
+  ) {
+    ineligibleReason =
+      "no friend to visit: none of the candidate buildings is a friend's home";
   } else if (eligibleCandidates(ctx, activity).length === 0) {
     ineligibleReason = `no candidate building can host it (${activity.hostBuildingTypes.join(", ")})`;
   }
@@ -108,8 +152,9 @@ function scoreActivity(
     ineligibleReason,
     needScore,
     personalityScore,
+    bondScore,
     jitter,
-    total: needScore + personalityScore + jitter,
+    total: needScore + personalityScore + bondScore + jitter,
   };
 }
 
@@ -134,11 +179,21 @@ function chooseDestination(
   if (candidates.length === 0) {
     return null;
   }
+  // Friendship-driven activities prefer a candidate that is a friend's
+  // home; the seeded pick then varies among those homes only.
+  const pool =
+    activity.requiresFriend && friendHomesAmongCandidates(ctx).length > 0
+      ? candidates.filter((building) =>
+          (ctx.friends ?? []).some(
+            (friend) => friend.homeBuildingId === building.id
+          )
+        )
+      : candidates;
   const rand = mulberry32(
     hashInputs(ctx.seed, ctx.decisionIndex, `${activity.id}:destination`)
   );
-  const index = Math.floor(rand() * candidates.length);
-  return candidates[Math.min(index, candidates.length - 1)].id;
+  const index = Math.floor(rand() * pool.length);
+  return pool[Math.min(index, pool.length - 1)].id;
 }
 
 /** Human-readable reasons explaining the strongest need driving the choice. */
@@ -185,6 +240,26 @@ function personalityReasons(
   return reasons;
 }
 
+/** Human-readable reasons naming the friends and their bond contribution. */
+function bondReasons(
+  activity: ActivityDefinition,
+  ctx: DecisionContext
+): string[] {
+  const friends = ctx.friends ?? [];
+  if (friends.length === 0) {
+    return [];
+  }
+  const reasons: string[] = [];
+  const bondScore = bondBonusFor(activity, ctx);
+  if (bondScore > 0) {
+    const names = friends.map((friend) => `"${friend.id}"`).join(", ");
+    reasons.push(
+      `Friends ${names} make "${activity.label}" more appealing (+${bondScore.toFixed(2)}).`
+    );
+  }
+  return reasons;
+}
+
 /**
  * Decide the citizen's next activity and destination.
  *
@@ -219,6 +294,17 @@ export function decideActivity(ctx: DecisionContext): Decision {
   }
   reasons.push(...needReasons(chosen, ctx));
   reasons.push(...personalityReasons(chosen, ctx));
+  reasons.push(...bondReasons(chosen, ctx));
+  if (chosen.requiresFriend && destinationBuildingId !== null) {
+    const host = (ctx.friends ?? []).find(
+      (friend) => friend.homeBuildingId === destinationBuildingId
+    );
+    if (host) {
+      reasons.push(
+        `Visiting friend "${host.id}" at their home "${destinationBuildingId}".`
+      );
+    }
+  }
   reasons.push(
     `Seeded jitter ${chosenScore.jitter.toFixed(3)} (citizen seed ${ctx.seed}, decision ${ctx.decisionIndex}) keeps schedules varied across the population.`
   );
