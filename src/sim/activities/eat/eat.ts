@@ -62,6 +62,23 @@ export const DEFAULT_HUNGER_RELIEF_RATE = 1 / 60;
 /** Default meal length in simulated seconds. */
 export const DEFAULT_MEAL_DURATION_SECONDS = 60;
 
+/**
+ * The service-availability gate a restaurant's ingredient stock answers
+ * through. `ShortageTracker` (`src/sim/economy/shortage`) satisfies this
+ * structurally, so the eat module never imports the shortage module: it
+ * only needs a gate that reports whether the business can serve and
+ * gives up one ingredient unit per served meal.
+ */
+export interface ShortageGate {
+  /** True when `businessId` can serve right now. */
+  isServing(businessId: string): boolean;
+  /**
+   * Removes one unit of `ingredient` at `businessId`. Returns false —
+   * without touching the stock — when the ingredient is not stocked.
+   */
+  consume(businessId: string, ingredient: string): boolean;
+}
+
 /** Dependencies injected so the activity stays testable and graph-agnostic. */
 export interface EatActivityDeps {
   /** Navigation graph the citizen walks on. */
@@ -90,6 +107,31 @@ export interface EatActivityDeps {
 
   /** The citizen's home pantry; without one the home path is inert. */
   readonly pantry?: HomePantry;
+
+  /**
+   * The shortage gate that decides whether a restaurant can serve. When
+   * supplied, a restaurant the gate reports as not serving is never
+   * entered — no seat, no occupancy, no hunger relief — and a served
+   * meal consumes one unit of `mealIngredient` through the gate, so
+   * meals are bounded by ingredients. Without a gate the restaurant path
+   * is bounded only by seats.
+   */
+  readonly shortage?: ShortageGate;
+
+  /**
+   * The ingredient one served restaurant meal consumes. Required for the
+   * gate to bound meals by ingredients; without it the gate only gates
+   * on `isServing`.
+   */
+  readonly mealIngredient?: string;
+
+  /**
+   * Candidate restaurants the citizen can be directed to when the
+   * destination cannot serve (out of ingredients). The citizen seeks the
+   * first candidate that is serving, the same adaptation the shop
+   * activity makes among its store candidates.
+   */
+  readonly alternatives?: readonly Building[];
 
   /** Hunger need units relieved per simulated second while eating. */
   readonly hungerReliefRate?: number;
@@ -126,10 +168,15 @@ export type EatPath = "home" | "restaurant";
  *   starts; dining consumes that reservation and the seat is released on
  *   exit. A restaurant at capacity never seats the citizen, so the
  *   activity stays inert instead of fabricating capacity.
+ * - With a shortage gate, a restaurant the gate reports as not serving
+ *   is never entered — the check runs before the walk starts and again on
+ *   arrival, because stock can drain while the citizen walks — and the
+ *   citizen seeks the first alternative that is serving instead, or ends
+ *   inert when none can. A served meal consumes one ingredient unit.
  */
 export class EatActivity {
   private phase: EatPhase;
-  private readonly destination: Building | null;
+  private destination: Building | null;
   private readonly entryNodeId: string | null;
   private readonly path: EatPath | null;
   private readonly reservations: ReservationLedger;
@@ -153,7 +200,8 @@ export class EatActivity {
     this.mealDuration =
       deps.mealDurationSeconds ?? DEFAULT_MEAL_DURATION_SECONDS;
 
-    this.path = this.destination === null ? null : this.resolvePath();
+    this.path =
+      this.destination === null ? null : this.resolvePath(this.destination);
 
     // The Citizen interface has readonly fields, so position and needs
     // updates cast to the same mutable internal representation the
@@ -168,6 +216,23 @@ export class EatActivity {
       this.phase = "done";
       this.entryNodeId = null;
       return;
+    }
+
+    // A restaurant the shortage gate reports as out of ingredients is
+    // never entered: seek a serving alternative before any seat is
+    // booked, or end inert when none can serve.
+    if (
+      this.path === "restaurant" &&
+      !this.canServeRestaurant(this.destination!)
+    ) {
+      const alternative = this.findAlternative(this.destination!);
+      if (alternative === null) {
+        this.phase = "done";
+        this.entryNodeId = null;
+        return;
+      }
+      this.destination = alternative;
+      this.path = this.resolvePath(alternative);
     }
 
     this.entryNodeId = findNearestNode(
@@ -252,6 +317,13 @@ export class EatActivity {
           this.phase = "done";
           return;
         }
+        if (this.path === "restaurant" && !this.canServeArrival(destination)) {
+          // Ingredients ran out while the citizen walked: the held seat
+          // is released and the citizen seeks an alternative or ends
+          // inert, without an entry record.
+          this.seekAlternative(destination);
+          return;
+        }
         // Entering means standing at the door: snap to the entry point so
         // the occupied citizen's position is exact for renderer and queries.
         this.mutableCitizen.position = { ...destination.entryPoint };
@@ -271,8 +343,7 @@ export class EatActivity {
     }
   }
 
-  private resolvePath(): EatPath {
-    const destination = this.destination!;
+  private resolvePath(destination: Building): EatPath {
     if (
       destination.type === "residential" &&
       destination.id === this.citizen.homeBuildingId
@@ -280,6 +351,79 @@ export class EatActivity {
       return "home";
     }
     return "restaurant";
+  }
+
+  /** True when the shortage gate reports the restaurant able to serve. */
+  private canServeRestaurant(restaurant: Building): boolean {
+    return (
+      this.deps.shortage === undefined ||
+      this.deps.shortage.isServing(restaurant.id)
+    );
+  }
+
+  /**
+   * Verifies the arriving citizen can be served at the restaurant: the
+   * gate must report it serving, and when a meal ingredient is
+   * configured one unit is consumed here — at the moment the meal is
+   * served — so a citizen is never recorded inside without having eaten.
+   * Returns false when the restaurant cannot serve, leaving the caller
+   * to seek an alternative or end inert.
+   */
+  private canServeArrival(restaurant: Building): boolean {
+    const shortage = this.deps.shortage;
+    if (shortage === undefined) {
+      return true;
+    }
+    if (!shortage.isServing(restaurant.id)) {
+      return false;
+    }
+    const ingredient = this.deps.mealIngredient;
+    if (ingredient === undefined) {
+      return true;
+    }
+    return shortage.consume(restaurant.id, ingredient);
+  }
+
+  /** The first alternative restaurant that can serve; null when none. */
+  private findAlternative(from: Building): Building | null {
+    const alternatives = this.deps.alternatives ?? [];
+    return (
+      alternatives.find(
+        (candidate) =>
+          candidate.id !== from.id &&
+          this.resolvePath(candidate) === "restaurant" &&
+          this.canServeRestaurant(candidate)
+      ) ?? null
+    );
+  }
+
+  /**
+   * Releases the seat held at `from` and points the citizen at the first
+   * alternative that can serve; the activity ends inert when none can.
+   */
+  private seekAlternative(from: Building): void {
+    this.reservations.release(this.citizen.id, from);
+    const alternative = this.findAlternative(from);
+    if (alternative === null) {
+      this.phase = "done";
+      this.entryNodeId = null;
+      return;
+    }
+    this.destination = alternative;
+    this.path = this.resolvePath(alternative);
+    this.entryNodeId = findNearestNode(
+      this.deps.navGraph,
+      alternative.entryPoint
+    );
+    // Start from a clean route so the walk targets the new destination.
+    resetMovement(this.citizen);
+    if (
+      this.path === "restaurant" &&
+      !this.reservations.reserve(this.citizen.id, alternative)
+    ) {
+      this.phase = "done";
+      this.entryNodeId = null;
+    }
   }
 
   /** True when this path can grant hunger relief right now. */
@@ -302,6 +446,9 @@ export class EatActivity {
       this.deps.pantry!.consumeOne(this.citizen.id);
     } else {
       this.reservations.consume(this.citizen.id, this.destination!);
+      // The meal ingredient was consumed on arrival, together with the
+      // service check, so the citizen is never inside without having
+      // eaten.
     }
     this.mealElapsed = 0;
     this.phase = "eating";
