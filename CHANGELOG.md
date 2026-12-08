@@ -10,6 +10,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Businesses run short and ask for deliveries: warehouses dispatch
+  vehicles that travel delivery routes and replenish business stock on
+  arrival, and a business that runs out passes the shortage on to the
+  businesses that depend on it.
+
 - Factories produce their typed resource into storage as simulated time
   advances, each unit produced exactly once; a storage never holds more
   than its capacity, and each factory's production and each storage's
