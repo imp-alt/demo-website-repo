@@ -15,3 +15,4 @@ export type {
   WasteContainerState,
   WasteContainerKind,
 } from "../sim/waste/generation/index.js";
+export type { WasteStorageDepositResult } from "../sim/waste/storage/index.js";

@@ -22,6 +22,7 @@ runs client-side.
 | `src/sim/economy/business` | Business finances: cumulative sales revenue, operating costs accrued over simulated time, and a profitability state that can fail                                            |
 | `src/sim/logistics`        | Delivery routes and vehicles: stock replenishment for businesses and shortages propagating to dependent businesses                                                           |
 | `src/sim/waste/generation` | Activity-driven waste generation: citizen and business waste accumulates in capacity-limited building storage and public bins, overflow visibly refused; collection excluded |
+| `src/sim/waste/storage`    | Public bins and per-building waste storage: typed, capacity-limited garbage accumulation, inspectable read-only snapshots; collection excluded                               |
 | `src/render/daynight`      | Time-of-day model and lighting/emissive transitions; owns nothing else                                                                                                       |
 | `src/main.ts`              | Three.js scene entry point and renderer integration                                                                                                                          |
 

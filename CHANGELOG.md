@@ -10,6 +10,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Public bins and per-building waste storage accumulate garbage: a bin
+  or a building holds waste up to its capacity, overflow is counted and
+  visible rather than silently lost, and each bin's and each building's
+  accumulated garbage can be inspected.
+
 - Citizens and businesses produce waste from their activities, and the
   waste accumulates in building waste storage and public bins: a
   container never holds more than its capacity, overflow is counted and
