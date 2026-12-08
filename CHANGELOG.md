@@ -10,6 +10,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Citizens' needs now accumulate over simulated time: hunger, thirst,
+  energy, hygiene, comfort, social, and leisure each rise at their own
+  rate and stay within 0–1 bounds, so a citizen's urgency is readable and
+  comparable across a run.
+
 - The city runs on a day/night cycle: the sky shifts from day blue through
   warm dusk to deep night as the sun arcs across the scene. At night,
   building windows and streetlights glow warmly while the ambient light
