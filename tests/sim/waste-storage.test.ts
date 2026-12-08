@@ -118,24 +118,48 @@ describe("waste storage (headless)", () => {
     expect(system.storageOf("building-1")?.total).toBe(5);
   });
 
-  it("exposes no path that removes waste: totals only grow up to capacity", () => {
+  it("withdraws stored waste bounded by what the container holds, with no silent loss", () => {
+    const system = new WasteStorageSystem();
+    system.registerBuildingStorage("building-1", 20);
+    expect(system.deposit("building-1", 12)).toEqual({
+      accepted: 12,
+      refused: 0,
+    });
+
+    // A withdrawal is bounded by the stored amount: the total never
+    // goes negative and exactly what was removed is gone.
+    expect(system.withdraw("building-1", 5)).toBe(5);
+    expect(system.storageOf("building-1")?.total).toBe(7);
+    expect(system.withdraw("building-1", 100)).toBe(7);
+    expect(system.storageOf("building-1")?.total).toBe(0);
+
+    // An empty container withdraws nothing, and withdrawal never
+    // touches the refused-deposit accounting.
+    expect(system.withdraw("building-1", 3)).toBe(0);
+    expect(system.storageOf("building-1")?.total).toBe(0);
+    expect(system.storageOf("building-1")?.refusedUnits).toBe(0);
+
+    // Deposits still work after a withdrawal, within capacity.
+    expect(system.deposit("building-1", 4)).toEqual({
+      accepted: 4,
+      refused: 0,
+    });
+    expect(system.storageOf("building-1")?.total).toBe(4);
+  });
+
+  it("refuses invalid withdrawals without changing any state", () => {
     const system = new WasteStorageSystem();
     system.registerPublicBin("bin-1", 20);
+    system.deposit("bin-1", 8);
 
-    let total = 0;
-    for (const units of [5, 5, 5, 5, 5, 5, 5, 5]) {
-      const result = system.deposit("bin-1", units);
-      expect(result).not.toBeNull();
-      total += result?.accepted ?? 0;
-    }
-    const bin = system.binOf("bin-1");
-    expect(bin?.total).toBe(20);
-    expect(total).toBe(20);
-    expect(bin?.refusedUnits).toBe(20);
-    // No collection API exists: repeated reads and deposits never lower
-    // the accumulated total.
-    expect(system.binOf("bin-1")?.total).toBe(20);
-    expect(system.deposit("bin-1", 0)?.accepted).toBe(0);
-    expect(system.binOf("bin-1")?.total).toBe(20);
+    // Unknown container, empty id, zero, negative, and non-finite
+    // amounts are all refused, and nothing is removed.
+    expect(system.withdraw("nope", 3)).toBeNull();
+    expect(system.withdraw("", 3)).toBeNull();
+    expect(system.withdraw("bin-1", 0)).toBeNull();
+    expect(system.withdraw("bin-1", -1)).toBeNull();
+    expect(system.withdraw("bin-1", Number.NaN)).toBeNull();
+    expect(system.withdraw("bin-1", Number.POSITIVE_INFINITY)).toBeNull();
+    expect(system.binOf("bin-1")?.total).toBe(8);
   });
 });
