@@ -27,6 +27,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   citizen a workplace, and each business's vacancies and each citizen's
   employment can be inspected.
 
+- Processing facilities consume the waste collection delivers: a
+  facility processes its buffer over time at its processing rate,
+  freeing capacity as it processes, and a full facility keeps refusing
+  unloadable waste — the excess stays visible aboard the truck until
+  processing drains the buffer.
 - Restaurants run out of ingredients and stop serving: a restaurant
   without ingredients never seats or feeds another citizen, and a hungry
   customer whose restaurant went short walks to an alternative restaurant

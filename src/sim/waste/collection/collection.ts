@@ -76,8 +76,9 @@ export interface CollectionVehicleState {
 
 /**
  * A processing facility's state, as a read-only snapshot. `stored` is
- * the waste the facility holds now, never above its capacity;
- * `received` counts every unit ever delivered to it.
+ * the waste the facility holds now, never above its capacity and
+ * shrinking as the processing module in `src/sim/waste/processing`
+ * consumes it; `received` counts every unit ever delivered to it.
  */
 export interface ProcessingFacilityState {
   /** The facility's identifier. */
@@ -116,7 +117,10 @@ interface Truck {
  * The module owns the state; the caller drives it. The waste itself
  * lives in the `WasteStorageSystem` the module is constructed with:
  * collection withdraws from that storage and never invents waste, so
- * every unit delivered was first removed from a container.
+ * every unit delivered was first removed from a container. A
+ * facility's buffer lives here; consuming it over time belongs to the
+ * processing module in `src/sim/waste/processing`, which drains it
+ * through the bounded facility withdrawal below.
  *
  * A collection route is an ordered list of stops naming waste containers
  * to collect from and processing facilities to deliver to; a truck is
@@ -333,6 +337,31 @@ export class WasteCollectionSystem {
    */
   listProcessingFacilityIds(): readonly string[] {
     return [...this.facilities.keys()];
+  }
+
+  /**
+   * Removes up to `units` whole waste units from the buffer of the
+   * facility identified by `facilityId`, bounded by the amount
+   * actually stored. Returns the units removed — 0 when the facility
+   * buffer is empty — or null when the facility is unknown or the
+   * amount is zero, negative, or non-finite: a refused withdrawal
+   * changes no state. Draining the buffer over time belongs to the
+   * processing module.
+   */
+  withdrawFromFacility(facilityId: string, units: number): number | null {
+    if (!isNonEmptyString(facilityId)) {
+      return null;
+    }
+    if (!isFiniteNumber(units) || units <= 0) {
+      return null;
+    }
+    const facility = this.facilities.get(facilityId);
+    if (!facility) {
+      return null;
+    }
+    const removed = Math.min(units, facility.stored);
+    facility.stored -= removed;
+    return removed;
   }
 
   /**
