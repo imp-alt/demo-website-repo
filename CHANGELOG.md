@@ -10,6 +10,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Businesses earn revenue from sales and pay operating costs that accrue
+  over simulated time: a business whose costs exceed its revenue becomes
+  unprofitable, and each business's revenue, costs, and profit can be
+  inspected.
+
 - Buying groceries moves the item's price from the citizen's money balance
   to the store and depletes the shelf as one atomic transaction, so money
   and stock always move together: a purchase the citizen cannot afford or

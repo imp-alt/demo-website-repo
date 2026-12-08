@@ -3,6 +3,7 @@ import type { NavGraph } from "../../../nav/types.js";
 import { findNearestNode } from "../../../nav/pathfinding.js";
 import { resetMovement, updateCitizenMovement } from "../../movement.js";
 import type { OccupancyTracker } from "../../occupancy.js";
+import type { BusinessFinances } from "../../economy/business/index.js";
 import {
   type BusinessLedger,
   executePurchase,
@@ -66,6 +67,11 @@ export interface ShopPurchaseDeps {
   readonly businesses: BusinessLedger;
   /** Price of each item in integer cents, keyed by item name. */
   readonly prices: Readonly<Record<string, number>>;
+  /**
+   * The cumulative revenue tracker that records each purchase price as the
+   * store's revenue; revenue is not recorded when it is absent.
+   */
+  readonly finances?: BusinessFinances;
 }
 
 /** Dependencies injected so the activity stays testable and graph-agnostic. */
@@ -322,7 +328,11 @@ export class ShopActivity {
           const outcome = executePurchase(
             this.citizen,
             { businessId: store.id, item, priceCents: price },
-            { businesses: purchase.businesses, stock: this.deps.stock }
+            {
+              businesses: purchase.businesses,
+              stock: this.deps.stock,
+              finances: purchase.finances,
+            }
           );
           if (outcome.ok) {
             this.deps.pantry.add(this.citizen.id, item);

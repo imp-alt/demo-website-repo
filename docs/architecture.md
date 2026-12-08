@@ -17,8 +17,9 @@ runs client-side.
 | `src/persist`              | Save/load schema, versioning, localStorage persistence, URL state                                                                              |
 | `src/sim`                  | Simulation clock, tick loop, needs accumulation, citizen decision-making (utility AI), sleep/wake activity at home, event/command bus (future) |
 | `src/sim/history`          | Bounded per-citizen recent-activity log: what each citizen did, inspectable, capped in memory                                                  |
-| `src/sim/economy/finance`  | Personal finances: employer-to-citizen income transfers in integer cents; business revenue is out of scope                                     |
-| `src/sim/economy/purchase` | Retail purchases: atomic money-and-stock transactions moving a price from citizen to business; operating costs are out of scope                |
+| `src/sim/economy/finance`  | Personal finances: employer-to-citizen income transfers in integer cents                                                                       |
+| `src/sim/economy/purchase` | Retail purchases: atomic money-and-stock transactions moving a price from citizen to business                                                  |
+| `src/sim/economy/business` | Business finances: cumulative sales revenue, operating costs accrued over simulated time, and a profitability state that can fail              |
 | `src/render/daynight`      | Time-of-day model and lighting/emissive transitions; owns nothing else                                                                         |
 | `src/main.ts`              | Three.js scene entry point and renderer integration                                                                                            |
 
