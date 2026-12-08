@@ -10,6 +10,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Citizens with an assigned workplace follow a work day: they commute to
+  the workplace at the start of scheduled work hours, occupy it while
+  working, and walk home when the work day ends, so the workforce follows
+  a daily rhythm tied to workplace assignment. Income transfer from work
+  is excluded.
+
 - Citizens walk to a chosen destination building and recover when it cannot
   be reached: a full, closed, or unreachable destination triggers a re-route
   or a switch to an alternate destination, with a bounded number of recovery
