@@ -10,6 +10,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Restaurants run out of ingredients and stop serving: a restaurant
+  without ingredients never seats or feeds another citizen, and a hungry
+  customer whose restaurant went short walks to an alternative restaurant
+  that is still serving instead of going unfed — so meals are bounded by
+  ingredients, and restocking is what resumes service.
+
 - Businesses run short and ask for deliveries: warehouses dispatch
   vehicles that travel delivery routes and replenish business stock on
   arrival, and a business that runs out passes the shortage on to the

@@ -20,6 +20,7 @@ runs client-side.
 | `src/sim/economy/finance`  | Personal finances: employer-to-citizen income transfers in integer cents                                                                       |
 | `src/sim/economy/purchase` | Retail purchases: atomic money-and-stock transactions moving a price from citizen to business                                                  |
 | `src/sim/economy/business` | Business finances: cumulative sales revenue, operating costs accrued over simulated time, and a profitability state that can fail              |
+| `src/sim/economy/shortage` | Ingredient stock per business and the service-availability gate consumed by the eat activity: a business without ingredients stops serving     |
 | `src/sim/logistics`        | Delivery routes and vehicles: stock replenishment for businesses and shortages propagating to dependent businesses                             |
 | `src/render/daynight`      | Time-of-day model and lighting/emissive transitions; owns nothing else                                                                         |
 | `src/main.ts`              | Three.js scene entry point and renderer integration                                                                                            |
