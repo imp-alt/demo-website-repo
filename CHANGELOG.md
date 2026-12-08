@@ -10,6 +10,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Buying groceries moves the item's price from the citizen's money balance
+  to the store and depletes the shelf as one atomic transaction, so money
+  and stock always move together: a purchase the citizen cannot afford or
+  the store cannot stock changes nothing.
+
 - Each citizen keeps a bounded recent-activity log — a capped record of
   the activities they performed, newest first, oldest evicted at the cap
   — so what a citizen did recently can be inspected without memory
