@@ -6,6 +6,10 @@ import type {
 } from "../core/types/index.js";
 import type { ClockState, TickId } from "../sim/clock/index.js";
 import type { BusinessFinancesState } from "../sim/economy/business/index.js";
+import type {
+  ProductionState,
+  StorageState,
+} from "../sim/economy/production/index.js";
 
 /**
  * Current state of a citizen, as exposed by the inspection API.
@@ -177,4 +181,25 @@ export interface InspectionAPI {
    * Returns null if the business has no financial history.
    */
   getBusinessFinances(businessId: string): BusinessFinancesState | null;
+
+  /**
+   * Get the production state of a registered factory — the resource it
+   * produces, its rate, the units generated and stored, and its storage.
+   *
+   * Returns null if the factory is not registered for production.
+   */
+  getProduction(factoryId: string): ProductionState | null;
+
+  /**
+   * Get the state of a production storage — capacity, typed contents,
+   * stored total, and units refused while full.
+   *
+   * Returns null if no factory produces into the storage.
+   */
+  getStorage(storageId: string): StorageState | null;
+
+  /**
+   * List the IDs of every factory registered for resource production.
+   */
+  listFactoryIds(): readonly string[];
 }

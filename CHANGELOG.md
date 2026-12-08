@@ -10,6 +10,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Factories produce their typed resource into storage as simulated time
+  advances, each unit produced exactly once; a storage never holds more
+  than its capacity, and each factory's production and each storage's
+  contents can be inspected.
+
 - Businesses earn revenue from sales and pay operating costs that accrue
   over simulated time: a business whose costs exceed its revenue becomes
   unprofitable, and each business's revenue, costs, and profit can be
