@@ -59,6 +59,16 @@ class StorageLedger {
     return { accepted, refused };
   }
 
+  /**
+   * Removes up to `units` whole waste units, never below zero stored.
+   * Returns the number of units actually removed.
+   */
+  withdraw(units: number): number {
+    const removed = Math.min(units, this.units);
+    this.units -= removed;
+    return removed;
+  }
+
   /** A read-only snapshot: a fresh contents copy per call. */
   snapshot(): WasteContainerState {
     const contents: Partial<Record<ResourceId, number>> = {};
@@ -92,8 +102,11 @@ class StorageLedger {
  * Snapshots are read-only copies: mutating one never changes the
  * ledger, and later deposits never change an earlier snapshot.
  *
- * Collection is out of scope: this module never removes waste from a
- * container; getting it elsewhere belongs to M3.10.
+ * Removal is a bounded withdrawal: `withdraw` takes at most the
+ * requested units from a container and returns the count actually
+ * removed, so a caller can never take more than the container holds.
+ * The collection loop that drives withdrawal lives in
+ * `src/sim/waste/collection`.
  */
 export class WasteStorageSystem {
   private readonly containers = new Map<string, StorageLedger>();
@@ -158,6 +171,24 @@ export class WasteStorageSystem {
     }
     const ledger = this.containers.get(containerId);
     return ledger ? ledger.deposit(units) : null;
+  }
+
+  /**
+   * Removes up to `units` whole waste units from the container
+   * identified by `containerId`, bounded by the amount actually
+   * stored. Returns the units removed — 0 when the container is empty
+   * — or null when the container is unknown or the amount is zero,
+   * negative, or non-finite: a refused withdrawal changes no state.
+   */
+  withdraw(containerId: string, units: number): number | null {
+    if (!isNonEmptyString(containerId)) {
+      return null;
+    }
+    if (!Number.isFinite(units) || units <= 0) {
+      return null;
+    }
+    const ledger = this.containers.get(containerId);
+    return ledger ? ledger.withdraw(units) : null;
   }
 
   /**

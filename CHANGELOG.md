@@ -20,6 +20,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   or a building holds waste up to its capacity, overflow is counted and
   visible rather than silently lost, and each bin's and each building's
   accumulated garbage can be inspected.
+- Waste collection trucks run collection routes: they take waste only
+  from building storage and public bins that actually hold garbage,
+  deliver it to processing facilities up to their capacity, and any
+  excess stays visible aboard the truck instead of being silently lost.
 - Citizens and businesses produce waste from their activities, and the
   waste accumulates in building waste storage and public bins: a
   container never holds more than its capacity, overflow is counted and
