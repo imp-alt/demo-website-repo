@@ -10,23 +10,24 @@ runs client-side.
 
 ## Subsystems
 
-| Path                       | Boundary                                                                                                                                                                     |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/core/types`           | Core entity contracts: Position, Citizen, Building, Resource, Money, Tick                                                                                                    |
-| `src/nav`                  | Navigation graph format, builder, and serialization                                                                                                                          |
-| `src/persist`              | Save/load schema, versioning, localStorage persistence, URL state                                                                                                            |
-| `src/sim`                  | Simulation clock, tick loop, needs accumulation, citizen decision-making (utility AI), sleep/wake activity at home, event/command bus (future)                               |
-| `src/sim/history`          | Bounded per-citizen recent-activity log: what each citizen did, inspectable, capped in memory                                                                                |
-| `src/sim/economy/finance`  | Personal finances: employer-to-citizen income transfers in integer cents                                                                                                     |
-| `src/sim/economy/purchase` | Retail purchases: atomic money-and-stock transactions moving a price from citizen to business                                                                                |
-| `src/sim/economy/business` | Business finances: cumulative sales revenue, operating costs accrued over simulated time, and a profitability state that can fail                                            |
-| `src/sim/economy/shortage` | Ingredient stock per business and the service-availability gate consumed by the eat activity: a business without ingredients stops serving                                   |
-| `src/sim/logistics`        | Delivery routes and vehicles: stock replenishment for businesses and shortages propagating to dependent businesses                                                           |
-| `src/sim/waste/generation` | Activity-driven waste generation: citizen and business waste accumulates in capacity-limited building storage and public bins, overflow visibly refused; collection excluded |
-| `src/sim/waste/storage`    | Public bins and per-building waste storage: typed, capacity-limited garbage accumulation, inspectable read-only snapshots, bounded withdrawal by collection                  |
-| `src/sim/waste/collection` | Collection routes and trucks: withdraw waste from the building storage and bins that hold it, deliver it to processing facilities; excess stays visible aboard the truck     |
-| `src/render/daynight`      | Time-of-day model and lighting/emissive transitions; owns nothing else                                                                                                       |
-| `src/main.ts`              | Three.js scene entry point and renderer integration                                                                                                                          |
+| Path                         | Boundary                                                                                                                                                                     |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/core/types`             | Core entity contracts: Position, Citizen, Building, Resource, Money, Tick                                                                                                    |
+| `src/nav`                    | Navigation graph format, builder, and serialization                                                                                                                          |
+| `src/persist`                | Save/load schema, versioning, localStorage persistence, URL state                                                                                                            |
+| `src/sim`                    | Simulation clock, tick loop, needs accumulation, citizen decision-making (utility AI), sleep/wake activity at home, event/command bus (future)                               |
+| `src/sim/history`            | Bounded per-citizen recent-activity log: what each citizen did, inspectable, capped in memory                                                                                |
+| `src/sim/economy/finance`    | Personal finances: employer-to-citizen income transfers in integer cents                                                                                                     |
+| `src/sim/economy/purchase`   | Retail purchases: atomic money-and-stock transactions moving a price from citizen to business                                                                                |
+| `src/sim/economy/business`   | Business finances: cumulative sales revenue, operating costs accrued over simulated time, and a profitability state that can fail                                            |
+| `src/sim/economy/shortage`   | Ingredient stock per business and the service-availability gate consumed by the eat activity: a business without ingredients stops serving                                   |
+| `src/sim/economy/employment` | Employment vacancies: businesses post open positions; unemployed citizens seek work and fill the oldest vacancy, with per-business and per-citizen state inspectable         |
+| `src/sim/logistics`          | Delivery routes and vehicles: stock replenishment for businesses and shortages propagating to dependent businesses                                                           |
+| `src/sim/waste/generation`   | Activity-driven waste generation: citizen and business waste accumulates in capacity-limited building storage and public bins, overflow visibly refused; collection excluded |
+| `src/sim/waste/storage`      | Public bins and per-building waste storage: typed, capacity-limited garbage accumulation, inspectable read-only snapshots, bounded withdrawal by collection                  |
+| `src/sim/waste/collection`   | Collection routes and trucks: withdraw waste from the building storage and bins that hold it, deliver it to processing facilities; excess stays visible aboard the truck     |
+| `src/render/daynight`        | Time-of-day model and lighting/emissive transitions; owns nothing else                                                                                                       |
+| `src/main.ts`                | Three.js scene entry point and renderer integration                                                                                                                          |
 
 ## Boundaries
 

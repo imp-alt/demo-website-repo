@@ -10,6 +10,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Businesses post job vacancies and unemployed citizens choose to seek
+  work: a job-seek decision fills the oldest open vacancy, assigns the
+  citizen a workplace, and each business's vacancies and each citizen's
+  employment can be inspected.
+
 - Restaurants run out of ingredients and stop serving: a restaurant
   without ingredients never seats or feeds another citizen, and a hungry
   customer whose restaurant went short walks to an alternative restaurant
