@@ -10,6 +10,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Citizens and businesses produce waste from their activities, and the
+  waste accumulates in building waste storage and public bins: a
+  container never holds more than its capacity, overflow is counted and
+  visible rather than silently lost, and each source's generation and
+  each container's contents can be inspected.
+
 - Businesses run short and ask for deliveries: warehouses dispatch
   vehicles that travel delivery routes and replenish business stock on
   arrival, and a business that runs out passes the shortage on to the
