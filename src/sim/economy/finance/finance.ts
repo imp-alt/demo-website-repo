@@ -22,7 +22,8 @@ export interface IncomePayment {
  * cast the movement and work activities use.
  *
  * The employer is only a reference: its own balance is not debited or
- * modeled here, because business revenue belongs to M3.3.
+ * modeled here — business finances are owned by
+ * `src/sim/economy/business`.
  */
 export function payIncome(citizen: Citizen, payment: IncomePayment): void {
   const mutable = citizen as { money: { amount: number; currency: string } };

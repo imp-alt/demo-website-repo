@@ -1,4 +1,5 @@
 import type { Citizen } from "../../../core/types/index.js";
+import type { BusinessFinances } from "../business/index.js";
 
 /**
  * The stock ledger a purchase decrements. `GroceryStock` satisfies this
@@ -20,9 +21,10 @@ export interface PurchaseStock {
  * The `Building` entity stays frozen and carries no money, so the balance
  * a purchase credits lives here instead — the same split as the grocery
  * shelves and the reservation ledger: the entity is data, the ledger owns
- * the state that outlives individual transactions. Business revenue and
- * operating costs are modeled by a later milestone (M3.3); this ledger
- * only receives what purchases pay in.
+ * the state that outlives individual transactions. Cumulative revenue,
+ * operating costs, and profitability are owned by `BusinessFinances`
+ * (`src/sim/economy/business`); this ledger only receives what purchases
+ * pay in.
  *
  * Invariants: balances are integer cents and never change except through
  * ledger methods. An unknown business has balance 0.
@@ -74,6 +76,11 @@ export interface PurchaseLedgers {
   readonly businesses: BusinessLedger;
   /** The stock ledger whose shelf gives up the item. */
   readonly stock: PurchaseStock;
+  /**
+   * The cumulative revenue tracker that records the price when the
+   * purchase succeeds; revenue is not recorded when it is absent.
+   */
+  readonly finances?: BusinessFinances;
 }
 
 /**
@@ -88,6 +95,10 @@ export interface PurchaseLedgers {
  * A refusal (invalid price, insufficient funds, empty shelf) returns a
  * reason and leaves the citizen, the ledger, and the shelves untouched;
  * no purchase is ever applied twice by one call.
+ *
+ * A successful purchase also records the price as the business's revenue
+ * when the ledgers carry a `BusinessFinances` tracker; a refused purchase
+ * records no revenue.
  *
  * The citizen's fields are readonly, so the balance is updated through the
  * same mutable-internal cast the finance and movement systems use; the
@@ -118,5 +129,6 @@ export function executePurchase(
     amount: mutable.money.amount - price,
   };
   ledgers.businesses.credit(request.businessId, price);
+  ledgers.finances?.recordRevenue(request.businessId, price);
   return { ok: true, priceCents: price };
 }

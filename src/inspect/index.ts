@@ -5,3 +5,4 @@ export type {
   WorldState,
   InspectionAPI,
 } from "./types.js";
+export type { BusinessFinancesState } from "../sim/economy/business/index.js";

@@ -5,6 +5,7 @@ import type {
   Resource,
 } from "../core/types/index.js";
 import type { ClockState, TickId } from "../sim/clock/index.js";
+import type { BusinessFinancesState } from "../sim/economy/business/index.js";
 
 /**
  * Current state of a citizen, as exposed by the inspection API.
@@ -167,4 +168,13 @@ export interface InspectionAPI {
    * Returns null if not found.
    */
   selectBuilding(id: string): Building | null;
+
+  /**
+   * Get the financial state of a business — cumulative revenue from sales,
+   * cumulative operating costs, derived profit, and whether the business
+   * is unprofitable.
+   *
+   * Returns null if the business has no financial history.
+   */
+  getBusinessFinances(businessId: string): BusinessFinancesState | null;
 }
