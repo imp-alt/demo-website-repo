@@ -118,7 +118,8 @@ describe("shop activity (headless)", () => {
     expect(pantry.itemCount("citizen-1", "bread")).toBe(1);
     expect(pantry.itemCount("citizen-1", "milk")).toBe(0);
     expect(tracker.isOccupied(citizen.id)).toBe(true);
-    // Money is out of scope (milestone 3): shopping never touches it.
+    // No purchase deps were supplied, so the buy moved goods only and
+    // the citizen's money is untouched.
     expect(citizen.money.amount).toBe(0);
 
     driveUntil(activity, "done", 10, arriveTime);

@@ -3,6 +3,10 @@ import type { NavGraph } from "../../../nav/types.js";
 import { findNearestNode } from "../../../nav/pathfinding.js";
 import { resetMovement, updateCitizenMovement } from "../../movement.js";
 import type { OccupancyTracker } from "../../occupancy.js";
+import {
+  type BusinessLedger,
+  executePurchase,
+} from "../../economy/purchase/index.js";
 import { GroceryStock } from "./stock.js";
 
 /**
@@ -53,6 +57,17 @@ export class GroceryPantry {
   }
 }
 
+/**
+ * Retail-purchase transaction inputs: the business ledger that receives
+ * every price and the per-item price table the transactions price against.
+ */
+export interface ShopPurchaseDeps {
+  /** The business ledger that receives each purchase price. */
+  readonly businesses: BusinessLedger;
+  /** Price of each item in integer cents, keyed by item name. */
+  readonly prices: Readonly<Record<string, number>>;
+}
+
 /** Dependencies injected so the activity stays testable and graph-agnostic. */
 export interface ShopActivityDeps {
   /** Navigation graph the citizen walks on. */
@@ -80,6 +95,17 @@ export interface ShopActivityDeps {
 
   /** The citizen's grocery pantry; purchased items land here. */
   readonly pantry: GroceryPantry;
+
+  /**
+   * Retail-purchase transaction inputs. When supplied, each buy is one
+   * executePurchase transaction: the item's price moves from the citizen's
+   * balance to the store's ledger balance and the shelf decrements as one
+   * all-or-nothing operation, and the pantry gains the item only when the
+   * transaction succeeded. An item absent from `prices` cannot be bought —
+   * stock would move without money. Without this dep, shopping moves goods
+   * and stock only.
+   */
+  readonly purchase?: ShopPurchaseDeps;
 
   /**
    * Shopping trip length in simulated seconds after which the citizen
@@ -113,8 +139,11 @@ export interface ShopActivityDeps {
  *   a store that failed on arrival sends the citizen to the next candidate
  *   that can serve. When no candidate can serve, the activity ends inert:
  *   no entry record, no purchase, no movement.
- * - No money is read or written: the purchase transaction of milestone 3
- *   is out of scope, and shopping only moves goods and stock.
+ * - Money moves only through the purchase transaction: with purchase deps
+ *   supplied, each buy is one executePurchase transaction — the item's
+ *   price moves from the citizen's balance to the store and the shelf
+ *   decrements together — and a refused purchase changes nothing. Without
+ *   them, shopping moves goods and stock only.
  */
 export class ShopActivity {
   private phase: ShopPhase;
@@ -176,9 +205,11 @@ export class ShopActivity {
    * filled up mid-walk sends the citizen to the next candidate that can
    * serve, or ends the activity inert when none can. On arrival at a store
    * that can serve, the citizen is recorded as occupied, one unit of the
-   * first stocked item is bought — decrementing the shelf and filling the
-   * pantry — and the trip ends after the shopping duration: the citizen is
-   * placed at the store's exit point and the exit is recorded.
+   * first stocked item is bought — the shelf decrements, the pantry gains
+   * the item, and with purchase deps supplied the item's price moves from
+   * the citizen's balance to the store as part of the same transaction —
+   * and the trip ends after the shopping duration: the citizen is placed
+   * at the store's exit point and the exit is recorded.
    */
   update(dt: number, time: number): void {
     const store = this.store;
@@ -269,17 +300,35 @@ export class ShopActivity {
   }
 
   /**
-   * Buys one unit of the first stocked item — the shelf decrements and the
-   * pantry gains the item — and starts the shopping timer. The arrival
-   * check already verified the store has stock, so the buy succeeds; a
-   * failed buy here would leave the citizen inside without having shopped,
-   * which the path rules forbid.
+   * Buys one unit of the first stocked item and starts the shopping timer.
+   * With purchase deps the buy is one executePurchase transaction: the
+   * item's price moves from the citizen's balance to the store and the
+   * shelf decrements together, and the pantry gains the item only when the
+   * transaction succeeded — a refused purchase (an item without a price, or
+   * one the citizen cannot afford) leaves money, shelf, and pantry
+   * untouched. Without purchase deps the buy decrements the shelf directly;
+   * the arrival check already verified the store has stock, so that buy
+   * cannot fail.
    */
   private startShopping(store: Building): void {
     const items = this.deps.stock.stockedItems(store.id);
     if (items.length > 0) {
       const item = items[0];
-      if (this.deps.stock.buy(store.id, item)) {
+      const purchase = this.deps.purchase;
+      if (purchase !== undefined) {
+        const price =
+          item in purchase.prices ? purchase.prices[item] : undefined;
+        if (price !== undefined) {
+          const outcome = executePurchase(
+            this.citizen,
+            { businessId: store.id, item, priceCents: price },
+            { businesses: purchase.businesses, stock: this.deps.stock }
+          );
+          if (outcome.ok) {
+            this.deps.pantry.add(this.citizen.id, item);
+          }
+        }
+      } else if (this.deps.stock.buy(store.id, item)) {
         this.deps.pantry.add(this.citizen.id, item);
       }
     }
