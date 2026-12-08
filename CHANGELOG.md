@@ -10,10 +10,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Citizens walk to a chosen destination building and recover when it cannot
+  be reached: a full, closed, or unreachable destination triggers a re-route
+  or a switch to an alternate destination, with a bounded number of recovery
+  attempts, so no citizen ever gets permanently stuck mid-journey.
+
 - Hungry citizens eat: they walk to their home and eat from their pantry,
   or dine at a restaurant or cafe with a seat reserved for them (a full
   restaurant turns them away), and the meal relieves their hunger need.
-
 - Citizens sleep at home at night and wake in the morning: at night they
   walk to their assigned residence, rest there while their energy need
   restores, and leave at dawn with the energy restored, so the city's
