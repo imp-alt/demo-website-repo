@@ -10,6 +10,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Citizens choose their next activity from their accumulated needs:
+  hunger, thirst, energy, hygiene, comfort, social, and leisure drive a
+  utility-scored pick among eating, drinking, sleeping, washing, working,
+  socializing, leisure, and rest, with personality traits biasing the
+  choice and destinations drawn from the buildings that can host it.
+  Every decision carries human-readable reasons and a full score ranking,
+  so why an activity was chosen is inspectable, and per-citizen seeded
+  variation keeps schedules from being identical across the population.
+  Activity execution itself is not yet wired up.
+
 - Citizens' needs now accumulate over simulated time: hunger, thirst,
   energy, hygiene, comfort, social, and leisure each rise at their own
   rate and stay within 0–1 bounds, so a citizen's urgency is readable and

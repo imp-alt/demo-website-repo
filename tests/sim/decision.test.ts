@@ -1,0 +1,229 @@
+import { describe, it, expect } from "vitest";
+import {
+  decideActivity,
+  ACTIVITY_CATALOG,
+  getActivity,
+  type DecisionContext,
+} from "../../src/sim/decision/index.js";
+import type { NeedKey } from "../../src/sim/needs/index.js";
+
+const ZERO_NEEDS: Record<NeedKey, number> = {
+  hunger: 0,
+  thirst: 0,
+  energy: 0,
+  hygiene: 0,
+  comfort: 0,
+  social: 0,
+  leisure: 0,
+};
+
+const CANDIDATES = [
+  { id: "home", type: "residential" },
+  { id: "restaurant", type: "commercial" },
+  { id: "park", type: "civic" },
+];
+
+function makeContext(
+  overrides: Partial<DecisionContext> = {}
+): DecisionContext {
+  return {
+    needs: { ...ZERO_NEEDS },
+    personality: null,
+    homeBuildingId: "home",
+    workBuildingId: null,
+    money: 100,
+    candidates: CANDIDATES,
+    seed: 1,
+    decisionIndex: 0,
+    ...overrides,
+  };
+}
+
+function scheduleFor(seed: number, decisions: number): string[] {
+  const sequence: string[] = [];
+  for (let i = 0; i < decisions; i++) {
+    sequence.push(
+      decideActivity(makeContext({ seed, decisionIndex: i })).activityId
+    );
+  }
+  return sequence;
+}
+
+describe("decision: needs drive the choice", () => {
+  it("an urgent hunger selects eat, and the reason names the driving need", () => {
+    const decision = decideActivity(
+      makeContext({ needs: { ...ZERO_NEEDS, hunger: 0.8 } })
+    );
+
+    expect(decision.activityId).toBe("eat");
+    const explanation = decision.reasons.join(" ");
+    expect(explanation).toContain("hunger");
+    expect(explanation).toContain("eat a meal");
+  });
+
+  it("an urgent energy need selects a home-hosted activity", () => {
+    const decision = decideActivity(
+      makeContext({ needs: { ...ZERO_NEEDS, energy: 0.9 } })
+    );
+
+    expect(["sleep", "rest"]).toContain(decision.activityId);
+    const destination = CANDIDATES.find(
+      (b) => b.id === decision.destinationBuildingId
+    );
+    expect(destination?.type).toBe("residential");
+  });
+
+  it("the chosen destination is a candidate able to host the activity", () => {
+    const contexts = [
+      makeContext({ needs: { ...ZERO_NEEDS, hunger: 0.9 } }),
+      makeContext({ needs: { ...ZERO_NEEDS, social: 0.9 } }),
+      makeContext({ needs: { ...ZERO_NEEDS, leisure: 0.9 } }),
+      makeContext({ needs: { ...ZERO_NEEDS, thirst: 0.7, hunger: 0.6 } }),
+    ];
+
+    for (const ctx of contexts) {
+      const decision = decideActivity(ctx);
+      const activity = getActivity(decision.activityId);
+      const destination = ctx.candidates.find(
+        (b) => b.id === decision.destinationBuildingId
+      );
+      expect(
+        destination,
+        `destination for ${decision.activityId}`
+      ).toBeDefined();
+      expect(activity.hostBuildingTypes).toContain(destination!.type);
+    }
+  });
+
+  it("scores every catalog activity, ranked highest first, for inspection", () => {
+    const decision = decideActivity(makeContext());
+
+    expect(decision.scores).toHaveLength(ACTIVITY_CATALOG.length);
+    const totals = decision.scores.map((s) => s.total);
+    expect(totals).toEqual([...totals].sort((a, b) => b - a));
+  });
+});
+
+describe("decision: personality biases the choice", () => {
+  it("a sociable citizen chooses socialize where the need alone is only marginal", () => {
+    const needs = { ...ZERO_NEEDS, social: 0.5, leisure: 0.5 };
+
+    const sociable = decideActivity(
+      makeContext({
+        needs,
+        personality: { sociability: 1, industriousness: 0, adventurousness: 0 },
+      })
+    );
+
+    // socialize and leisure tie on need score; only the bias separates them.
+    expect(sociable.activityId).toBe("socialize");
+    const socialScore = sociable.scores.find(
+      (s) => s.activityId === "socialize"
+    )!;
+    const leisureScore = sociable.scores.find(
+      (s) => s.activityId === "leisure"
+    )!;
+    expect(socialScore.needScore).toBeCloseTo(leisureScore.needScore);
+    expect(socialScore.personalityScore).toBeGreaterThan(
+      leisureScore.personalityScore
+    );
+  });
+
+  it("personality bias flips an equal-needs choice toward the favored activity", () => {
+    const needs = { ...ZERO_NEEDS };
+    const base = { needs, workBuildingId: "restaurant", seed: 4 };
+
+    const unbiased = decideActivity(
+      makeContext({ ...base, personality: null })
+    );
+    const industrious = decideActivity(
+      makeContext({
+        ...base,
+        personality: { sociability: 0, industriousness: 1, adventurousness: 0 },
+      })
+    );
+
+    // With equal needs, only the bias can separate the citizens: the
+    // industrious one deterministically chooses work; the unbiased one is
+    // left to jitter alone.
+    expect(industrious.activityId).toBe("work");
+    expect(industrious.destinationBuildingId).toBe("restaurant");
+
+    const biasedScore = industrious.scores.find(
+      (s) => s.activityId === "work"
+    )!;
+    const unbiasedScore = unbiased.scores.find((s) => s.activityId === "work")!;
+    expect(biasedScore.personalityScore).toBeCloseTo(0.6);
+    expect(unbiasedScore.personalityScore).toBe(0);
+    expect(biasedScore.total).toBeGreaterThan(unbiasedScore.total);
+  });
+});
+
+describe("decision: eligibility and failure paths", () => {
+  it("marks paid activities ineligible when the citizen cannot afford them", () => {
+    const decision = decideActivity(
+      makeContext({ money: 0, needs: { ...ZERO_NEEDS, hunger: 0.9 } })
+    );
+
+    const eat = decision.scores.find((s) => s.activityId === "eat")!;
+    expect(eat.eligible).toBe(false);
+    expect(eat.ineligibleReason).toContain("cannot afford");
+  });
+
+  it("marks work ineligible when no workplace is assigned", () => {
+    const decision = decideActivity(
+      makeContext({
+        needs: { ...ZERO_NEEDS },
+        personality: { sociability: 0, industriousness: 1, adventurousness: 0 },
+        workBuildingId: null,
+      })
+    );
+
+    const work = decision.scores.find((s) => s.activityId === "work")!;
+    expect(work.eligible).toBe(false);
+    expect(work.ineligibleReason).toContain("no workplace");
+  });
+
+  it("reports a null destination with an explicit reason when nothing can be hosted", () => {
+    const decision = decideActivity(
+      makeContext({ candidates: [], needs: { ...ZERO_NEEDS, hunger: 0.9 } })
+    );
+
+    expect(decision.destinationBuildingId).toBeNull();
+    expect(decision.reasons.join(" ")).toContain("No candidate building");
+  });
+});
+
+describe("decision: determinism and population variety", () => {
+  it("is deterministic: identical contexts produce identical decisions", () => {
+    const ctx = makeContext({
+      needs: { ...ZERO_NEEDS, hunger: 0.6, social: 0.4 },
+      seed: 7,
+      decisionIndex: 3,
+    });
+
+    expect(decideActivity(ctx)).toEqual(decideActivity(ctx));
+  });
+
+  it("identical needs across different citizen seeds yield distinct schedules", () => {
+    const a = scheduleFor(1, 20);
+    const b = scheduleFor(2, 20);
+
+    expect(a).not.toEqual(b);
+    // Each citizen also varies across their own decision stream: needs are
+    // identical, so only the seeded jitter can spread the schedule out.
+    expect(new Set(a).size).toBeGreaterThan(1);
+  });
+
+  it("a strongly dominant need still wins across seeds (jitter cannot invert it)", () => {
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const decision = decideActivity(
+        makeContext({
+          seed,
+          needs: { ...ZERO_NEEDS, hunger: 1, energy: 0.05 },
+        })
+      );
+      expect(decision.activityId).toBe("eat");
+    }
+  });
+});
