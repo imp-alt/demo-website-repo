@@ -67,6 +67,16 @@ export const ACTIVITY_CATALOG: readonly ActivityDefinition[] = [
     requiresWorkplace: false,
   },
   {
+    id: "visit-friend",
+    label: "visit a friend",
+    relieves: { social: 1.0 },
+    hostBuildingTypes: ["residential"],
+    personalityBias: { sociability: 0.5 },
+    cost: 0,
+    requiresWorkplace: false,
+    requiresFriend: true,
+  },
+  {
     id: "leisure",
     label: "spend leisure time",
     relieves: { leisure: 1.0 },
