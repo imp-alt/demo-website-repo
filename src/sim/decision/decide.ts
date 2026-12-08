@@ -90,6 +90,18 @@ function friendHomesAmongCandidates(ctx: DecisionContext): readonly string[] {
     .map((building) => building.id);
 }
 
+/** Candidate buildings that can host the activity and hold an open vacancy. */
+function vacancyHostsAmongCandidates(
+  ctx: DecisionContext,
+  activity: ActivityDefinition
+): readonly CandidateBuilding[] {
+  const openVacancies = new Set(ctx.openVacancies ?? []);
+  return ctx.candidates.filter(
+    (building) =>
+      hostsActivity(building, activity) && openVacancies.has(building.id)
+  );
+}
+
 /** Capped friendship bonus for socializing; 0 without friends. */
 function bondBonusFor(
   activity: ActivityDefinition,
@@ -136,6 +148,15 @@ function scoreActivity(
     ineligibleReason = `cannot afford: costs ${activity.cost}, has ${ctx.money}`;
   } else if (activity.requiresWorkplace && ctx.workBuildingId === null) {
     ineligibleReason = "no workplace assigned";
+  } else if (activity.requiresOpenVacancy && ctx.workBuildingId !== null) {
+    ineligibleReason =
+      "already employed: job-seeking is only for citizens without a workplace";
+  } else if (
+    activity.requiresOpenVacancy &&
+    vacancyHostsAmongCandidates(ctx, activity).length === 0
+  ) {
+    ineligibleReason =
+      "no open vacancy: none of the candidate buildings has a vacancy on offer";
   } else if (
     activity.requiresFriend &&
     friendHomesAmongCandidates(ctx).length === 0
@@ -180,15 +201,19 @@ function chooseDestination(
     return null;
   }
   // Friendship-driven activities prefer a candidate that is a friend's
-  // home; the seeded pick then varies among those homes only.
-  const pool =
-    activity.requiresFriend && friendHomesAmongCandidates(ctx).length > 0
-      ? candidates.filter((building) =>
-          (ctx.friends ?? []).some(
-            (friend) => friend.homeBuildingId === building.id
-          )
-        )
-      : candidates;
+  // home; the seeded pick then varies among those homes only. Job-seeking
+  // restricts the same way to candidates holding an open vacancy.
+  let pool = candidates;
+  if (activity.requiresFriend && friendHomesAmongCandidates(ctx).length > 0) {
+    pool = candidates.filter((building) =>
+      (ctx.friends ?? []).some(
+        (friend) => friend.homeBuildingId === building.id
+      )
+    );
+  } else if (activity.requiresOpenVacancy) {
+    const openVacancies = new Set(ctx.openVacancies ?? []);
+    pool = candidates.filter((building) => openVacancies.has(building.id));
+  }
   const rand = mulberry32(
     hashInputs(ctx.seed, ctx.decisionIndex, `${activity.id}:destination`)
   );
@@ -304,6 +329,11 @@ export function decideActivity(ctx: DecisionContext): Decision {
         `Visiting friend "${host.id}" at their home "${destinationBuildingId}".`
       );
     }
+  }
+  if (chosen.requiresOpenVacancy && destinationBuildingId !== null) {
+    reasons.push(
+      `"${destinationBuildingId}" has an open vacancy; seeking work there fills it.`
+    );
   }
   reasons.push(
     `Seeded jitter ${chosenScore.jitter.toFixed(3)} (citizen seed ${ctx.seed}, decision ${ctx.decisionIndex}) keeps schedules varied across the population.`

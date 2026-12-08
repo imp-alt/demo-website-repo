@@ -12,6 +12,7 @@ export type ActivityId =
   | "sleep"
   | "hygiene"
   | "work"
+  | "job-seek"
   | "socialize"
   | "visit-friend"
   | "leisure"
@@ -52,6 +53,14 @@ export interface ActivityDefinition {
    * decision context). Activities without this flag ignore friendships.
    */
   readonly requiresFriend?: boolean;
+  /**
+   * True when the activity is job-seeking: it is only available to a
+   * citizen without a workplace, and at least one candidate building must
+   * appear in `openVacancies` on the decision context (see
+   * `src/sim/economy/employment`). Activities without this flag ignore
+   * vacancies.
+   */
+  readonly requiresOpenVacancy?: boolean;
 }
 
 /**
@@ -104,6 +113,14 @@ export interface DecisionContext {
    * decision behaves exactly as before friendships existed.
    */
   readonly friends?: readonly FriendRef[];
+  /**
+   * The ids of businesses with at least one open vacancy, used to gate
+   * job-seeking and to pick a vacancy-holding destination. Absent or
+   * empty means no vacancies are on offer: job-seek is ineligible for
+   * every citizen, and every decision behaves exactly as before
+   * employment existed.
+   */
+  readonly openVacancies?: readonly string[];
 }
 
 /**
