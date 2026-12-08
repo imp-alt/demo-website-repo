@@ -10,6 +10,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Buildings consume electricity and water as simulated time advances:
+  a utility outage or a supply shortfall makes the affected buildings
+  non-operational until supply covers their demand again, and each
+  building's consumption, each utility's availability, and the outage
+  history can be inspected.
+
 - Districts and the city have an environmental cleanliness metric: a
   district's cleanliness drops as its bins and building storage
   accumulate garbage and rises once collection withdraws it, bounded at
