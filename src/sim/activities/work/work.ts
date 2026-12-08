@@ -1,6 +1,7 @@
 import type { Building, Citizen } from "../../../core/types/index.js";
 import type { NavGraph } from "../../../nav/types.js";
 import { findNearestNode } from "../../../nav/pathfinding.js";
+import { type IncomePayment, payIncome } from "../../economy/finance/index.js";
 import { resetMovement, updateCitizenMovement } from "../../movement.js";
 import type { OccupancyTracker } from "../../occupancy.js";
 
@@ -108,6 +109,12 @@ export interface WorkActivityDeps {
 
   /** Work schedule; defaults to 09:00–17:00. */
   readonly schedule?: WorkSchedule;
+
+  /**
+   * The wage paid when the work day completes, from the employer named
+   * in the payment. When absent the work day pays nothing.
+   */
+  readonly wage?: IncomePayment;
 
   /** Walk speed in world units per second; defaults to the movement speed. */
   readonly walkSpeed?: number;
@@ -274,6 +281,11 @@ export class WorkActivity {
   private endWorkDay(workplace: Building, time: number): void {
     this.mutableCitizen.position = { ...workplace.exitPoint };
     this.deps.tracker.exitBuilding(this.citizen, workplace, time);
+
+    const wage = this.deps.wage;
+    if (wage !== undefined) {
+      payIncome(this.citizen, wage);
+    }
 
     if (this.home === null) {
       this.phase = "idle";
