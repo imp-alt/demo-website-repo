@@ -16,6 +16,7 @@ runs client-side.
 | `src/nav`             | Navigation graph format, builder, and serialization                                                                                            |
 | `src/persist`         | Save/load schema, versioning, localStorage persistence, URL state                                                                              |
 | `src/sim`             | Simulation clock, tick loop, needs accumulation, citizen decision-making (utility AI), sleep/wake activity at home, event/command bus (future) |
+| `src/sim/history`     | Bounded per-citizen recent-activity log: what each citizen did, inspectable, capped in memory                                                  |
 | `src/render/daynight` | Time-of-day model and lighting/emissive transitions; owns nothing else                                                                         |
 | `src/main.ts`         | Three.js scene entry point and renderer integration                                                                                            |
 

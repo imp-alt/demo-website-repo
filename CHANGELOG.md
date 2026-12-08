@@ -10,6 +10,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Each citizen keeps a bounded recent-activity log — a capped record of
+  the activities they performed, newest first, oldest evicted at the cap
+  — so what a citizen did recently can be inspected without memory
+  growing without bound.
+
 - Citizens pursue leisure — walks, park visits, socializing, visiting a
   friend, or resting — chosen by personality and need urgency, so each
   citizen's free time differs. Parks draw crowds by proximity and
