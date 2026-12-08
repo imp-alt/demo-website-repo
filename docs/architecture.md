@@ -10,14 +10,14 @@ runs client-side.
 
 ## Subsystems
 
-| Path                  | Boundary                                                                                                          |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `src/core/types`      | Core entity contracts: Position, Citizen, Building, Resource, Money, Tick                                         |
-| `src/nav`             | Navigation graph format, builder, and serialization                                                               |
-| `src/persist`         | Save/load schema, versioning, localStorage persistence, URL state                                                 |
-| `src/sim`             | Simulation clock, tick loop, needs accumulation, citizen decision-making (utility AI), event/command bus (future) |
-| `src/render/daynight` | Time-of-day model and lighting/emissive transitions; owns nothing else                                            |
-| `src/main.ts`         | Three.js scene entry point and renderer integration                                                               |
+| Path                  | Boundary                                                                                                                                       |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/core/types`      | Core entity contracts: Position, Citizen, Building, Resource, Money, Tick                                                                      |
+| `src/nav`             | Navigation graph format, builder, and serialization                                                                                            |
+| `src/persist`         | Save/load schema, versioning, localStorage persistence, URL state                                                                              |
+| `src/sim`             | Simulation clock, tick loop, needs accumulation, citizen decision-making (utility AI), sleep/wake activity at home, event/command bus (future) |
+| `src/render/daynight` | Time-of-day model and lighting/emissive transitions; owns nothing else                                                                         |
+| `src/main.ts`         | Three.js scene entry point and renderer integration                                                                                            |
 
 ## Boundaries
 
