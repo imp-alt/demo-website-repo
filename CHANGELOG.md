@@ -28,8 +28,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Citizens with an assigned workplace follow a work day: they commute to
   the workplace at the start of scheduled work hours, occupy it while
   working, and walk home when the work day ends, so the workforce follows
-  a daily rhythm tied to workplace assignment. Income transfer from work
-  is excluded.
+  a daily rhythm tied to workplace assignment.
+
+- Citizens earn income from a completed work day: their employer pays a
+  wage that lands in their money balance in whole cents, so personal
+  finances grow as the workforce works.
 
 - Citizens walk to a chosen destination building and recover when it cannot
   be reached: a full, closed, or unreachable destination triggers a re-route
