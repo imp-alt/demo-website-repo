@@ -18,6 +18,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Hungry citizens eat: they walk to their home and eat from their pantry,
   or dine at a restaurant or cafe with a seat reserved for them (a full
   restaurant turns them away), and the meal relieves their hunger need.
+- Citizens buy groceries: they walk to a grocery store, shelves deplete as
+  items are purchased into the citizen's pantry, and a shopper who finds
+  the store out of stock or full seeks an alternative store instead of
+  going home empty-handed.
 - Citizens sleep at home at night and wake in the morning: at night they
   walk to their assigned residence, rest there while their energy need
   restores, and leave at dawn with the energy restored, so the city's
