@@ -10,6 +10,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Citizens pursue leisure — walks, park visits, socializing, visiting a
+  friend, or resting — chosen by personality and need urgency, so each
+  citizen's free time differs. Parks draw crowds by proximity and
+  attractiveness: the nearer and more appealing park wins more visitors.
+
 - Citizens with an assigned workplace follow a work day: they commute to
   the workplace at the start of scheduled work hours, occupy it while
   working, and walk home when the work day ends, so the workforce follows
