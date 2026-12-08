@@ -10,6 +10,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Citizens sleep at home at night and wake in the morning: at night they
+  walk to their assigned residence, rest there while their energy need
+  restores, and leave at dawn with the energy restored, so the city's
+  population follows a day/night rhythm tied to home assignment.
+
 - Citizens choose their next activity from their accumulated needs:
   hunger, thirst, energy, hygiene, comfort, social, and leisure drive a
   utility-scored pick among eating, drinking, sleeping, washing, working,
