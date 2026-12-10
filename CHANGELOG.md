@@ -10,6 +10,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The city tracks a municipal budget: income collected as taxes and fees,
+  spending on registered municipal services over simulated time, and a
+  balance that shows a deficit rather than hiding it. A disruption leaves
+  every service unfunded and stops its spending until funding is restored;
+  the balance, each service's spending, and the disruption history can be
+  inspected.
+
 - Economic transactions can be inspected afterwards with why each
   occurred: every completed purchase and income payment is recorded as
   a typed event carrying its cause context — who was involved and what
