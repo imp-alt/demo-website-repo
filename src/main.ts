@@ -143,15 +143,7 @@ const GROUND_MARGIN = 80;
 const groundExtent =
   Math.max(scaleWorld.city.map.width, scaleWorld.city.map.depth) +
   GROUND_MARGIN;
-const objects = createScene(renderer, undefined, groundExtent);
-
-// The reference-village scaffolding (placeholder boxes, single fallback
-// citizen, demo house) has no place under a generated city; remove it rather
-// than let it collide with generated placements.
-objects.scene.remove(objects.citizenMesh);
-objects.scene.remove(objects.buildingAMesh);
-objects.scene.remove(objects.buildingBMesh);
-objects.scene.remove(objects.referenceAsset);
+const objects = createScene(renderer, { groundSize: groundExtent });
 
 // Road network, street furniture, and vegetation from the generated graph.
 // All three are deterministic from the layout and seeded below, so the same

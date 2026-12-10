@@ -7,6 +7,10 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
  * Wraps a PerspectiveCamera with OrbitControls for smooth orbit/zoom
  * interaction. Provides update() for per-frame damping and dispose()
  * for cleanup.
+ *
+ * The defaults frame a whole generated city: the start view sees every
+ * district from above, and the zoom range reaches from street level out
+ * past the map edge.
  */
 export class CameraRig {
   readonly camera: THREE.PerspectiveCamera;
@@ -14,17 +18,18 @@ export class CameraRig {
 
   constructor(domElement: HTMLElement) {
     const aspect = window.innerWidth / window.innerHeight;
-    this.camera = new THREE.PerspectiveCamera(60, aspect, 0.1, 500);
+    // Far must cover the zoom-out distance plus the city's far corner.
+    this.camera = new THREE.PerspectiveCamera(60, aspect, 0.1, 1500);
 
-    // Default viewing angle: elevated, looking at the scene center.
-    this.camera.position.set(30, 25, 40);
+    // Default viewing angle: elevated over the origin, whole city in view.
+    this.camera.position.set(110, 100, 140);
 
     this.controls = new OrbitControls(this.camera, domElement);
-    this.controls.target.set(0, 0, 10);
+    this.controls.target.set(0, 0, 0);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
     this.controls.minDistance = 5;
-    this.controls.maxDistance = 150;
+    this.controls.maxDistance = 500;
     this.controls.maxPolarAngle = Math.PI / 2.1;
     this.controls.update();
   }
