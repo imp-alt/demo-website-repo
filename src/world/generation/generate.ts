@@ -1,5 +1,7 @@
 import type { NavEdge, NavGraph, NavNode } from "../../nav/types.js";
 import { buildGraph, createBuildingEntryPoint } from "../../nav/builder.js";
+import { isDistrictKind } from "../districts/profiles.js";
+import { assignBlocksToDistricts } from "../districts/partition.js";
 import { createRng, type Rng } from "./rng.js";
 import type {
   BuildingPlacement,
@@ -89,16 +91,19 @@ export function generateCity(
     );
   }
 
-  const districtOrder = seededShuffle(
-    definition.districts.map((_, index) => index),
+  // Districts grow as contiguous regions of neighbouring blocks, so each
+  // one reads as a single neighbourhood on the map.
+  const districtByBlock = assignBlocksToDistricts(
+    blockRows,
+    blockCols,
+    definition.districts.length,
     rand
   );
   const blocksById = new Map<string, GeneratedBlock[]>();
   const blocks: GeneratedBlock[] = [];
   for (let r = 0; r < blockRows; r++) {
     for (let c = 0; c < blockCols; c++) {
-      const districtIndex =
-        districtOrder[(r * blockCols + c) % districtOrder.length];
+      const districtIndex = districtByBlock[r * blockCols + c];
       const district = definition.districts[districtIndex];
       const inset = grid.roadWidth / 2 + BLOCK_INSET;
       const block: GeneratedBlock = {
@@ -124,7 +129,11 @@ export function generateCity(
   for (const district of definition.districts) {
     const owned = blocksById.get(district.id);
     if (owned === undefined || owned.length === 0) continue;
-    districts.push({ id: district.id, bounds: unionBounds(owned) });
+    districts.push({
+      id: district.id,
+      kind: district.kind,
+      bounds: unionBounds(owned),
+    });
   }
 
   const buildings: BuildingPlacement[] = [];
@@ -237,16 +246,6 @@ function roadLinePositions(
   return positions;
 }
 
-/** Fisher–Yates shuffle driven by the seeded stream; order stays reproducible. */
-function seededShuffle(indices: number[], rand: Rng): number[] {
-  const result = [...indices];
-  for (let i = result.length - 1; i > 0; i--) {
-    const j = rand.nextInt(0, i + 1);
-    [result[i], result[j]] = [result[j], result[i]];
-  }
-  return result;
-}
-
 /** Bounding box covering every block in the list. */
 function unionBounds(
   blocks: readonly GeneratedBlock[]
@@ -339,6 +338,13 @@ function validateDefinition(definition: WorldDefinition): void {
       );
     }
     seen.add(district.id);
+    if (!isDistrictKind(district.kind)) {
+      throw new Error(
+        `World definition "${definition.id}" district "${district.id}" declares unknown kind "${String(
+          district.kind
+        )}"`
+      );
+    }
     if (
       district.buildingTypes.length === 0 ||
       district.buildingTypes.some(

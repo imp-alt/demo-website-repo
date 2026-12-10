@@ -1,5 +1,6 @@
 import type { Position } from "../../core/types/index.js";
 import type { NavEdge, NavNode } from "../../nav/types.js";
+import type { DistrictKind } from "../districts/types.js";
 
 /**
  * The JSON-driven input to world generation. A definition describes the
@@ -38,6 +39,8 @@ export interface WorldDefinition {
 export interface DistrictDefinition {
   /** Unique district identifier. */
   readonly id: string;
+  /** Neighbourhood kind; selects the district's activity schedule. */
+  readonly kind: DistrictKind;
   /** Building kinds that may be placed in this district. */
   readonly buildingTypes: readonly string[];
   /** Base number of buildings generated per block assigned to this district. */
@@ -63,6 +66,8 @@ export interface GeneratedBlock {
 export interface GeneratedDistrict {
   /** The district identifier from the definition. */
   readonly id: string;
+  /** The neighbourhood kind copied from the definition. */
+  readonly kind: DistrictKind;
   /** Bounding box covering every block assigned to this district. */
   readonly bounds: {
     readonly minX: number;

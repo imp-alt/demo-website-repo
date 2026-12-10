@@ -2,6 +2,7 @@ export type {
   CitizenState,
   BuildingState,
   ScheduleEntry,
+  DistrictState,
   WorldState,
   InspectionAPI,
 } from "./types.js";

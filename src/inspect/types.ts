@@ -5,6 +5,7 @@ import type {
   Resource,
 } from "../core/types/index.js";
 import type { ClockState, TickId } from "../sim/clock/index.js";
+import type { DistrictKind } from "../world/districts/types.js";
 import type { BusinessFinancesState } from "../sim/economy/business/index.js";
 import type {
   EmploymentState,
@@ -96,6 +97,29 @@ export interface ScheduleEntry {
 
   /** Activity label for this time slot. */
   readonly activity: string;
+}
+
+/**
+ * One neighbourhood of the generated city, as exposed by the inspection
+ * API: which kind it is, where it lies, and which buildings sit in it.
+ */
+export interface DistrictState {
+  /** The district identifier from the world definition. */
+  readonly id: string;
+
+  /** Neighbourhood kind driving the district's day/night activity. */
+  readonly kind: DistrictKind;
+
+  /** Bounding box covering every block assigned to the district. */
+  readonly bounds: {
+    readonly minX: number;
+    readonly maxX: number;
+    readonly minZ: number;
+    readonly maxZ: number;
+  };
+
+  /** Ids of the buildings placed inside the district. */
+  readonly buildingIds: readonly string[];
 }
 
 /**
@@ -253,6 +277,19 @@ export interface InspectionAPI {
    * List the IDs of every registered waste container.
    */
   listWasteContainerIds(): readonly string[];
+
+  /**
+   * List every district of the generated city with its kind, bounds, and
+   * the buildings inside it, so neighbourhood layouts can be inspected.
+   */
+  listDistricts(): readonly DistrictState[];
+
+  /**
+   * Get one district by id and return its state.
+   *
+   * Returns null if the district does not exist.
+   */
+  getDistrict(id: string): DistrictState | null;
 
   /**
    * Get the traffic congestion state of a road segment — its real vehicle

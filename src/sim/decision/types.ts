@@ -121,6 +121,14 @@ export interface DecisionContext {
    * employment existed.
    */
   readonly openVacancies?: readonly string[];
+  /**
+   * Ids of candidate buildings whose district is closed at the current
+   * hour (see `src/world/districts/activity.ts`). A closed building cannot
+   * host an activity, so citizens choose elsewhere or stay put. Absent or
+   * empty means every candidate is available, and every decision behaves
+   * exactly as before district hours existed.
+   */
+  readonly closedBuildingIds?: readonly string[];
 }
 
 /**
