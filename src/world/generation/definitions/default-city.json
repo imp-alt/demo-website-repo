@@ -1,0 +1,37 @@
+{
+  "id": "default-city",
+  "name": "Default City",
+  "map": {
+    "width": 220,
+    "depth": 220
+  },
+  "grid": {
+    "columns": 5,
+    "rows": 5,
+    "blockSize": 48,
+    "roadWidth": 8,
+    "jitterMax": 3
+  },
+  "districts": [
+    {
+      "id": "old-town",
+      "buildingTypes": ["house", "restaurant"],
+      "buildingsPerBlock": 3
+    },
+    {
+      "id": "market-district",
+      "buildingTypes": ["grocery", "office"],
+      "buildingsPerBlock": 2
+    },
+    {
+      "id": "harbor-works",
+      "buildingTypes": ["warehouse", "factory"],
+      "buildingsPerBlock": 2
+    },
+    {
+      "id": "green-quarter",
+      "buildingTypes": ["recreation", "school", "medical"],
+      "buildingsPerBlock": 1
+    }
+  ]
+}
