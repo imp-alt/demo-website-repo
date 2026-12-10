@@ -10,6 +10,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The city tracks a municipal budget: income collected as taxes and fees,
+  spending on registered municipal services over simulated time, and a
+  balance that shows a deficit rather than hiding it. A disruption leaves
+  every service unfunded and stops its spending until funding is restored;
+  the balance, each service's spending, and the disruption history can be
+  inspected.
+
 - Buildings consume electricity and water as simulated time advances:
   a utility outage or a supply shortfall makes the affected buildings
   non-operational until supply covers their demand again, and each
