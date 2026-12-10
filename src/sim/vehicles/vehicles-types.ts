@@ -13,6 +13,38 @@ export interface VehicleOptions {
   readonly speed: number;
 }
 
+/**
+ * The minimal traffic view VehicleSystem consults while advancing.
+ * Structural, so the vehicle subsystem stays independent of any concrete
+ * congestion implementation; segment keys come from the traffic
+ * subsystem's `roadSegmentKey`, the same key both sides derive from the
+ * road-network node pair a vehicle occupies.
+ */
+export interface TrafficCongestionSource {
+  /**
+   * Records how many traveling vehicles occupy each segment key this
+   * tick, replacing the previous load wholesale.
+   */
+  recordSegmentLoad(load: ReadonlyMap<string, number>): void;
+
+  /**
+   * The speed multiplier travel on `segmentId` receives, in [0, 1];
+   * 1 means uncongested or unobserved.
+   */
+  speedFactorForSegment(segmentId: string): number;
+}
+
+/** Construction options for the vehicle system. */
+export interface VehicleSystemOptions {
+  /**
+   * Optional traffic congestion source. When present, each traveling
+   * vehicle's movement budget is scaled by the speed factor of its
+   * current road segment; when absent every vehicle travels at its
+   * registered speed unchanged.
+   */
+  readonly traffic?: TrafficCongestionSource;
+}
+
 /** A vehicle's lifecycle state. */
 export type VehicleMotionState =
   /** Driving along its road path toward the destination. */
