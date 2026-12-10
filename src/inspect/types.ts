@@ -18,6 +18,10 @@ import type {
   WasteGenerationState,
   WasteContainerState,
 } from "../sim/waste/generation/index.js";
+import type {
+  CityTrafficState,
+  SegmentCongestionState,
+} from "../sim/traffic/index.js";
 
 /**
  * Current state of a citizen, as exposed by the inspection API.
@@ -249,4 +253,26 @@ export interface InspectionAPI {
    * List the IDs of every registered waste container.
    */
   listWasteContainerIds(): readonly string[];
+
+  /**
+   * Get the traffic congestion state of a road segment — its real vehicle
+   * load, the rush-hour demand it carries, its density, congestion level,
+   * and the speed factor vehicles receive on it.
+   *
+   * Returns null if the id is not an observed road segment.
+   */
+  getTrafficSegment(segmentId: string): SegmentCongestionState | null;
+
+  /**
+   * List the IDs of every observed road segment, using the stable
+   * segment keys the traffic subsystem reports.
+   */
+  listTrafficSegmentIds(): readonly string[];
+
+  /**
+   * Get the citywide traffic summary — hour of day, rush-hour status,
+   * occupied segments, average and peak congestion, and the busiest
+   * segment.
+   */
+  getCityTraffic(): CityTrafficState;
 }

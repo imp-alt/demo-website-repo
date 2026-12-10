@@ -1,10 +1,13 @@
 import type { Position } from "../../core/types/index.js";
 import type { NavGraph } from "../../nav/types.js";
+import { roadSegmentKey } from "../traffic/index.js";
 import type {
+  TrafficCongestionSource,
   VehicleMotionState,
   VehicleOptions,
   VehiclePurpose,
   VehicleSnapshot,
+  VehicleSystemOptions,
 } from "./vehicles-types.js";
 
 /** The vehicle purposes the simulation recognizes; anything else is refused. */
@@ -119,6 +122,13 @@ interface Vehicle {
  * cache is not shared, because its keys are bare node-id pairs that would
  * collide across differently filtered graphs.
  *
+ * When a traffic congestion source is connected through the constructor,
+ * every advance records which road segment each traveling vehicle
+ * occupies and scales that vehicle's movement budget by the segment's
+ * speed factor before moving it, so congested streets slow vehicles down.
+ * With no source connected the system behaves exactly as if traffic did
+ * not exist: every vehicle travels at its registered speed.
+ *
  * Invalid inputs — an empty id, an unknown
  * purpose, a non-positive or non-finite speed, a malformed position, a
  * negative or non-finite duration — are refused without changing any
@@ -127,9 +137,11 @@ interface Vehicle {
 export class VehicleSystem {
   private readonly roads: RoadNetwork;
   private readonly vehicles = new Map<string, Vehicle>();
+  private readonly traffic: TrafficCongestionSource | null;
 
-  constructor(graph: NavGraph) {
+  constructor(graph: NavGraph, options?: VehicleSystemOptions) {
     this.roads = buildRoadNetwork(graph);
+    this.traffic = options?.traffic ?? null;
   }
 
   /**
@@ -223,13 +235,28 @@ export class VehicleSystem {
 
   /**
    * Advances every traveling vehicle by `dtSeconds` of simulated time:
-   * each moves `speed × dtSeconds` along its road path, snapping to road
+   * each moves `speed × dtSeconds` along its road path, snapped to road
    * nodes as segments are covered and settling into `arrived` at the
-   * final node. A negative or non-finite duration changes nothing.
+   * final node. With a traffic source connected, the budget is first
+   * scaled by the speed factor of the vehicle's current road segment, and
+   * the per-segment occupancy is recorded for the source before any
+   * vehicle moves. A negative or non-finite duration changes nothing.
    */
   advance(dtSeconds: number): void {
     if (!isFiniteNumber(dtSeconds) || dtSeconds < 0) {
       return;
+    }
+
+    if (this.traffic) {
+      const load = new Map<string, number>();
+      for (const vehicle of this.vehicles.values()) {
+        const segmentKey = this.currentSegmentKey(vehicle);
+        if (segmentKey === null) {
+          continue;
+        }
+        load.set(segmentKey, (load.get(segmentKey) ?? 0) + 1);
+      }
+      this.traffic.recordSegmentLoad(load);
     }
 
     for (const vehicle of this.vehicles.values()) {
@@ -239,7 +266,7 @@ export class VehicleSystem {
 
       vehicle.previousPosition = { ...vehicle.position };
 
-      let budget = vehicle.speed * dtSeconds;
+      let budget = vehicle.speed * dtSeconds * this.speedFactorFor(vehicle);
       while (budget > 0 && vehicle.segmentIndex < vehicle.path.length - 1) {
         const currentId = vehicle.path[vehicle.segmentIndex];
         const nextId = vehicle.path[vehicle.segmentIndex + 1];
@@ -338,6 +365,43 @@ export class VehicleSystem {
   /** The IDs of every registered vehicle, in first-seen order. */
   listVehicleIds(): readonly string[] {
     return [...this.vehicles.keys()];
+  }
+
+  /**
+   * The stable key of the road segment `vehicle` is currently on, or null
+   * when it is not traveling along a multi-node path. Both endpoints come
+   * from the vehicle's own route, so the key always names a real road
+   * edge of the graph the system was built from.
+   */
+  private currentSegmentKey(vehicle: Vehicle): string | null {
+    if (vehicle.state !== "traveling" || !vehicle.path) {
+      return null;
+    }
+    if (vehicle.segmentIndex >= vehicle.path.length - 1) {
+      return null;
+    }
+    return roadSegmentKey(
+      vehicle.path[vehicle.segmentIndex],
+      vehicle.path[vehicle.segmentIndex + 1]
+    );
+  }
+
+  /**
+   * The movement-budget multiplier for `vehicle`: the traffic source's
+   * factor for its current segment, or 1 without a source. A source
+   * reporting a non-finite or non-positive factor is treated as free-flow
+   * — bad data must neither stop nor teleport vehicles.
+   */
+  private speedFactorFor(vehicle: Vehicle): number {
+    if (!this.traffic) {
+      return 1;
+    }
+    const segmentKey = this.currentSegmentKey(vehicle);
+    if (segmentKey === null) {
+      return 1;
+    }
+    const factor = this.traffic.speedFactorForSegment(segmentKey);
+    return isFiniteNumber(factor) && factor > 0 ? factor : 1;
   }
 
   /** The road-network node nearest `position`, or null when there is none. */
