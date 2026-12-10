@@ -12,5 +12,6 @@ export type {
   CitySimulationOptions,
   CitizenPhase,
   CitizenRuntimeState,
+  CitizenUpdateGate,
   DecisionStats,
 } from "./types.js";

@@ -10,6 +10,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The city adapts detail to distance and speed: citizens far from the camera
+  update less frequently — their deferred time applies together when they are
+  due again, so nothing freezes — and when the simulation runs fast enough
+  for several steps to land between frames, only the final state is shown and
+  the intermediate ones are skipped.
+
 - Repeated world entities share one geometry and material instead of each
   allocating their own, and the simulation ships an optimisation toolkit —
   instanced entity batches with slot pooling, frustum culling, distance-based

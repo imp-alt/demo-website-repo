@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import { CitySimulation } from "./sim/city/index.js";
+import { AdaptiveUpdatePolicy } from "./sim/adaptive/index.js";
+import { RenderStateGate } from "./render/adaptive/index.js";
 import { FixedTickClock, makeTickRate } from "./sim/clock/index.js";
 import { VehicleSystem } from "./sim/vehicles/index.js";
 import type { VehiclePurpose } from "./sim/vehicles/index.js";
@@ -61,10 +63,17 @@ import { varyMunicipalBuilding } from "./buildings/municipal-variants.js";
 import type { MunicipalBuilding } from "./buildings/municipal-types.js";
 import type { Building, Position } from "./core/types/index.js";
 
+// Distance-banded update cadence: citizens far from the camera simulate at
+// a reduced tick frequency while their deferred seconds flush together on
+// due ticks, so slowing never silently drops simulated time.
+const adaptiveDetail = new AdaptiveUpdatePolicy();
+
 // The city: one generated world of dozens of buildings running a population
 // of 100+ citizens through the needs → decide → travel → stay loop. The
 // renderer below is a pure consumer of this simulation's read-only state.
-const simulation = new CitySimulation();
+const simulation = new CitySimulation({
+  updateGate: (citizenId, tick) => adaptiveDetail.shouldRun(citizenId, tick),
+});
 
 // Simulation clock at 10 ticks per second; every tick advances the whole
 // city by one fixed step.
@@ -140,7 +149,31 @@ for (let i = 0; i < 9; i += 1) {
 // interpolation of vehicle meshes between tick positions.
 let secondsSinceTick = 0;
 
-clock.onTick(() => {
+// Camera→citizen distances refresh every few ticks rather than every tick:
+// the bands move slowly relative to the tick rate, and recomputing every
+// tick would cost more than the reduced-frequency updates save.
+const ADAPTIVE_DISTANCE_REFRESH_TICKS = 5;
+
+function feedAdaptiveDistances(): void {
+  const cameraPosition = rig.camera.position;
+  const distances = new Map<string, number>();
+  for (const citizen of simulation.citizens) {
+    distances.set(
+      citizen.id,
+      Math.hypot(
+        citizen.position.x - cameraPosition.x,
+        citizen.position.y - cameraPosition.y,
+        citizen.position.z - cameraPosition.z
+      )
+    );
+  }
+  adaptiveDetail.setDistances(distances);
+}
+
+clock.onTick((tick) => {
+  if (tick % ADAPTIVE_DISTANCE_REFRESH_TICKS === 0) {
+    feedAdaptiveDistances();
+  }
   simulation.update(TICK_SECONDS);
   trafficSystem.setTimeOfDay(simulation.timeOfDay);
   vehicleSystem.advance(TICK_SECONDS);
@@ -418,6 +451,11 @@ window.addEventListener("resize", () => {
 // Animation loop: update simulation and render.
 let lastTime = performance.now();
 
+// Collapses bursts of simulation ticks into one render pass: when catch-up
+// ticks pile up between frames, only the final state is synced and drawn —
+// never every intermediate one.
+const frameGate = new RenderStateGate();
+
 function animate(): void {
   requestAnimationFrame(animate);
 
@@ -432,11 +470,17 @@ function animate(): void {
   dayNight.apply(objects.scene, objects.lights);
 
   // Advance the simulation clock by the elapsed time.
-  clock.update(elapsed);
+  const ticksFired = clock.update(elapsed);
 
-  // Sync every citizen mesh: position from sim truth, visibility hidden
-  // while the citizen occupies a building.
-  syncOccupancyMeshes(citizenMeshes, simulation.occupancy);
+  // Sync citizen meshes only when the simulation advanced: catch-up ticks
+  // collapse into this single pass over the final state, and idle frames
+  // skip the sweep entirely because meshes already hold current truth.
+  // Position comes from sim truth; visibility hides a citizen while they
+  // occupy a building.
+  if (frameGate.recordTicks(ticksFired)) {
+    syncOccupancyMeshes(citizenMeshes, simulation.occupancy);
+    frameGate.markRendered();
+  }
 
   // Sync vehicle meshes with the fraction of the current tick interval
   // already elapsed, blending each vehicle between its previous and

@@ -44,6 +44,15 @@ export interface DecisionStats {
   readonly staysCompleted: number;
 }
 
+/**
+ * Per-entity update gate consulted before each citizen's work on a tick.
+ * Returning false defers that citizen for the tick; the deferred seconds
+ * accumulate and are applied together when the citizen is due again, so a
+ * gated citizen is slowed, never frozen. `tick` is the simulation's own
+ * monotonically increasing update count (first update is tick 1).
+ */
+export type CitizenUpdateGate = (citizenId: string, tick: number) => boolean;
+
 /** Options for constructing a city simulation. */
 export interface CitySimulationOptions {
   /** Seed driving world generation and the whole population. */
@@ -56,4 +65,6 @@ export interface CitySimulationOptions {
   readonly secondsPerDay?: number;
   /** Starting hour of day in [0, 24). */
   readonly startHour?: number;
+  /** Optional per-citizen cadence gate; without one every citizen updates every tick. */
+  readonly updateGate?: CitizenUpdateGate;
 }
