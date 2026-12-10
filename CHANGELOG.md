@@ -10,6 +10,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Municipal services can be disrupted and restored: disabling waste
+  collection freezes the trucks while garbage piles up and districts grow
+  measurably dirtier, and cutting a utility leaves buildings
+  non-operational until supply returns; restoring the service brings the
+  city back.
+
 - The city tracks a municipal budget: income collected as taxes and fees,
   spending on registered municipal services over simulated time, and a
   balance that shows a deficit rather than hiding it. A disruption leaves
