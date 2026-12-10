@@ -17,6 +17,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   scheduler — so larger populations can render and update smoothly without
   changing behaviour.
 
+- A generated city of 100+ inhabitants and dozens of buildings now runs in
+  the browser: citizens accumulate needs, decide where to go, walk the road
+  graph, occupy homes, shops, and workplaces, and head home again on a
+  deterministic day/night cycle, with pedestrian and vehicle activity
+  visible in the 3D scene.
 - Cities are partitioned into recognizable neighborhoods — residential,
   commercial, industrial, park, and public districts — each growing as a
   coherent set of neighbouring blocks. Districts run distinct day/night
