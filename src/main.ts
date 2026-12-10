@@ -52,6 +52,7 @@ import { varyMunicipalBuilding } from "./buildings/municipal-variants.js";
 import { VehicleSystem } from "./sim/vehicles/index.js";
 import type { VehiclePurpose } from "./sim/vehicles/index.js";
 import { TrafficSystem } from "./sim/traffic/index.js";
+import { TransitSystem } from "./sim/transit/index.js";
 import type { Position } from "./core/types/index.js";
 import {
   ACCENT_SIGN,
@@ -77,17 +78,19 @@ const STAY_SECONDS = 5;
 let simTime = 0;
 let insideSince: number | null = null;
 
-// Vehicles drive the road network toward delivery, waste, and transit
+// Vehicles drive the road network toward delivery and waste
 // destinations. Traffic congestion slows them on crowded segments, and
 // the rush-hour windows around the work day add commuter demand on top,
 // while distinct vehicle models belong to later milestones; these entities
 // carry only the purpose, destination, and movement data. Each shuttle
 // runs between the two endpoints of the road network so its motion stays
-// continuous.
+// continuous. Transit buses run real routes instead — see the
+// TransitSystem setup beside the transport facilities below.
 const trafficSystem = new TrafficSystem(world.navGraph);
 const vehicleSystem = new VehicleSystem(world.navGraph, {
   traffic: trafficSystem,
 });
+const transitSystem = new TransitSystem(world.navGraph);
 const VEHICLE_SPEED = 6; // World units per simulated second.
 const TICK_SECONDS = 1 / tickRate;
 const roadEndpoints = world.navGraph.nodes.filter(
@@ -106,18 +109,12 @@ vehicleSystem.registerVehicle("vehicle-waste", "waste", {
   destination: endpointA.position,
   speed: VEHICLE_SPEED,
 });
-vehicleSystem.registerVehicle("vehicle-transit", "transit", {
-  start: endpointA.position,
-  destination: endpointB.position,
-  speed: VEHICLE_SPEED * 1.5,
-});
 
 // The endpoint each shuttle turns around at when it arrives; flipped on
 // every arrival so the vehicles keep moving.
 const vehicleTargets = new Map<string, Position>([
   ["vehicle-delivery", endpointB.position],
   ["vehicle-waste", endpointA.position],
-  ["vehicle-transit", endpointB.position],
 ]);
 
 // Seconds elapsed since the last simulation tick; drives the render-side
@@ -155,6 +152,9 @@ clock.onTick(() => {
     vehicleTargets.set(id, next);
     vehicleSystem.setDestination(id, next);
   }
+  // Move the transit buses along their route, alight and board riders,
+  // and send each arriving bus toward its next stop.
+  transitSystem.advance(dt);
   secondsSinceTick = 0;
 });
 
@@ -390,10 +390,10 @@ objects.scene.add(wasteBMesh);
 
 // Create two public transport facility entities with different seeds,
 // served routes, and timetables, on open ground west of the road
-// corridor, clear of the building clusters. The route and schedule
-// fields are data only; the full public-transport simulation (vehicles,
-// arrivals, boarding) is excluded. Each mesh is varied by its seed so
-// the two facilities look distinct.
+// corridor, clear of the building clusters. The facilities act as the
+// stops of the transit route wired below; the timetable windows stay
+// signage data because deep scheduling is excluded. Each mesh is varied
+// by its seed so the two facilities look distinct.
 const transitA = createTransitFacility(
   "transit-1",
   { x: -32, y: 0, z: -20 },
@@ -426,6 +426,40 @@ const transitB = createTransitFacility(
 const transitBMesh = createTransitFacilityMesh(transitB);
 varyTransitFacility(transitBMesh, transitB.seed);
 objects.scene.add(transitBMesh);
+
+// Public transportation: the two transport facilities are the route's
+// stops, and one bus loops the route along the road network. Citizens
+// choose transit through requestTrip when both stops share the route,
+// then board, ride, and alight automatically; the system's state is
+// inspectable through its read-only snapshots.
+transitSystem.defineStop({ id: transitA.id, position: transitA.position });
+transitSystem.defineStop({ id: transitB.id, position: transitB.position });
+transitSystem.defineRoute({
+  routeId: "12",
+  stopIds: [transitA.id, transitB.id],
+});
+transitSystem.registerBus("bus-12", "12", {
+  speed: VEHICLE_SPEED * 1.5,
+  capacity: 12,
+});
+
+// One box mesh per transit bus, colored like the other transit-purpose
+// vehicles; each mesh's position is synced every frame from the
+// simulation's interpolated render position, never integrated separately.
+const busMeshes = new Map<string, THREE.Mesh>();
+for (const id of transitSystem.listBusIds()) {
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(1.8, VEHICLE_BODY_HEIGHT, 3.2),
+    new THREE.MeshStandardMaterial({
+      color: ACCENT_WINDOW,
+      roughness: 0.6,
+      metalness: 0.0,
+    })
+  );
+  mesh.castShadow = true;
+  objects.scene.add(mesh);
+  busMeshes.set(id, mesh);
+}
 
 // Create two municipal service buildings — a depot and a utility
 // office — with different seeds and service capacities, on open ground
@@ -509,6 +543,20 @@ function animate(): void {
   const vehicleAlpha = Math.min(1, secondsSinceTick / TICK_SECONDS);
   for (const [id, mesh] of vehicleMeshes) {
     const position = vehicleSystem.renderPosition(id, vehicleAlpha);
+    if (!position) {
+      continue;
+    }
+    mesh.position.set(
+      position.x,
+      position.y + VEHICLE_MESH_Y_OFFSET,
+      position.z
+    );
+  }
+
+  // Sync transit bus meshes the same way, from the transit system's
+  // interpolated positions.
+  for (const [id, mesh] of busMeshes) {
+    const position = transitSystem.renderPosition(id, vehicleAlpha);
     if (!position) {
       continue;
     }
