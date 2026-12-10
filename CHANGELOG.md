@@ -26,6 +26,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   destinations: they move along the road network at their own speed,
   and their rendered position blends smoothly between simulation ticks
   instead of snapping from place to place.
+- Public transportation runs: buses circle fixed routes between the
+  transport stops along the streets, and citizens choose transit when
+  their origin and destination stops share a route — boarding, riding,
+  and alighting happen automatically, and every route, bus, and trip can
+  be inspected.
 - Municipal services can be disrupted and restored: disabling waste
   collection freezes the trucks while garbage piles up and districts grow
   measurably dirtier, and cutting a utility leaves buildings
