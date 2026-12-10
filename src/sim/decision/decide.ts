@@ -71,11 +71,15 @@ function hostsActivity(
   return activity.hostBuildingTypes.includes(building.type);
 }
 
-function eligibleCandidates(
+/** True when the building's district is shut at the current hour. */
+function isClosedByDistrict(
   ctx: DecisionContext,
-  activity: ActivityDefinition
-): readonly CandidateBuilding[] {
-  return ctx.candidates.filter((building) => hostsActivity(building, activity));
+  building: CandidateBuilding
+): boolean {
+  return (
+    ctx.closedBuildingIds !== undefined &&
+    ctx.closedBuildingIds.includes(building.id)
+  );
 }
 
 /** Ids of the candidate buildings that are a friend's home. */
@@ -86,7 +90,10 @@ function friendHomesAmongCandidates(ctx: DecisionContext): readonly string[] {
       .filter((id): id is string => id !== null)
   );
   return ctx.candidates
-    .filter((building) => friendIds.has(building.id))
+    .filter(
+      (building) =>
+        friendIds.has(building.id) && !isClosedByDistrict(ctx, building)
+    )
     .map((building) => building.id);
 }
 
@@ -98,8 +105,32 @@ function vacancyHostsAmongCandidates(
   const openVacancies = new Set(ctx.openVacancies ?? []);
   return ctx.candidates.filter(
     (building) =>
-      hostsActivity(building, activity) && openVacancies.has(building.id)
+      hostsActivity(building, activity) &&
+      openVacancies.has(building.id) &&
+      !isClosedByDistrict(ctx, building)
   );
+}
+
+/** Candidates able to host the activity whose district is currently open. */
+function eligibleCandidates(
+  ctx: DecisionContext,
+  activity: ActivityDefinition
+): readonly CandidateBuilding[] {
+  return ctx.candidates.filter(
+    (building) =>
+      hostsActivity(building, activity) && !isClosedByDistrict(ctx, building)
+  );
+}
+
+/** How many hosting candidates exist but are shut by their district's hours. */
+function closedHostCount(
+  ctx: DecisionContext,
+  activity: ActivityDefinition
+): number {
+  return ctx.candidates.filter(
+    (building) =>
+      hostsActivity(building, activity) && isClosedByDistrict(ctx, building)
+  ).length;
 }
 
 /** Capped friendship bonus for socializing; 0 without friends. */
@@ -164,7 +195,13 @@ function scoreActivity(
     ineligibleReason =
       "no friend to visit: none of the candidate buildings is a friend's home";
   } else if (eligibleCandidates(ctx, activity).length === 0) {
-    ineligibleReason = `no candidate building can host it (${activity.hostBuildingTypes.join(", ")})`;
+    const closed = closedHostCount(ctx, activity);
+    ineligibleReason =
+      closed > 0
+        ? `venues closed: the ${String(
+            closed
+          )} candidate building(s) that host "${activity.label}" are shut by their district's hours`
+        : `no candidate building can host it (${activity.hostBuildingTypes.join(", ")})`;
   }
 
   return {

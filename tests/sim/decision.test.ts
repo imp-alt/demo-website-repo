@@ -390,3 +390,48 @@ describe("decision: job-seeking needs unemployment and an open vacancy", () => {
     expect(decideActivity(ctx)).toEqual(decideActivity(ctx));
   });
 });
+
+describe("decision: district hours close venues", () => {
+  it("a sociable citizen skips socializing when every hosting venue's district is shut, and the reason says so", () => {
+    const needs = { ...ZERO_NEEDS, social: 0.9 };
+
+    const shut = decideActivity(
+      makeContext({
+        needs,
+        // The commercial and civic candidates are both closed by their
+        // districts' hours; the residential home cannot host socializing.
+        closedBuildingIds: ["restaurant", "park"],
+      })
+    );
+
+    const socialize = shut.scores.find((s) => s.activityId === "socialize")!;
+    expect(socialize.eligible).toBe(false);
+    expect(socialize.ineligibleReason).toContain("closed");
+    expect(shut.activityId).not.toBe("socialize");
+    expect(shut.destinationBuildingId).not.toBe("restaurant");
+    expect(shut.destinationBuildingId).not.toBe("park");
+  });
+
+  it("the same citizen socializes once the districts reopen", () => {
+    const needs = { ...ZERO_NEEDS, social: 0.9 };
+
+    const open = decideActivity(makeContext({ needs }));
+
+    expect(open.activityId).toBe("socialize");
+    expect(["restaurant", "park"]).toContain(open.destinationBuildingId);
+  });
+
+  it("absent closedBuildingIds keeps today's behaviour exactly", () => {
+    const withEmpty = decideActivity(
+      makeContext({
+        needs: { ...ZERO_NEEDS, hunger: 0.9 },
+        closedBuildingIds: [],
+      })
+    );
+    const without = decideActivity(
+      makeContext({ needs: { ...ZERO_NEEDS, hunger: 0.9 } })
+    );
+
+    expect(withEmpty).toEqual(without);
+  });
+});
