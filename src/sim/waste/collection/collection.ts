@@ -133,6 +133,11 @@ interface Truck {
  * it unloads into the facility, bounded by the facility's capacity; any
  * excess stays aboard the truck, visible, never silently lost.
  *
+ * Suspension is the fleet-wide stop lever: while suspended, `advance`
+ * changes nothing — no dispatch and no movement — so every truck keeps
+ * its position, stop index, and cargo exactly as they were until
+ * `resume` lets collection continue from that frozen state.
+ *
  * Invalid inputs — an empty or unknown id, a negative or non-finite
  * duration, speed, or capacity, a malformed position, an unknown stop
  * role — are refused without changing any state.
@@ -142,6 +147,7 @@ export class WasteCollectionSystem {
   private readonly facilities = new Map<string, ProcessingFacility>();
   private readonly routes = new Map<string, CollectionRoute>();
   private readonly vehicles = new Map<string, Truck>();
+  private suspended = false;
 
   constructor(storage: WasteStorageSystem) {
     this.storage = storage;
@@ -243,16 +249,46 @@ export class WasteCollectionSystem {
   }
 
   /**
+   * Suspends collection: `advance` changes nothing while suspended — no
+   * dispatch and no movement — so every truck freezes where it stands
+   * with its position, stop index, and cargo preserved. Suspending an
+   * already-suspended system is a no-op.
+   */
+  suspend(): void {
+    this.suspended = true;
+  }
+
+  /**
+   * Lifts a suspension: trucks continue from their frozen state and
+   * `advance` behaves normally again. Resuming a system that is not
+   * suspended is a no-op.
+   */
+  resume(): void {
+    this.suspended = false;
+  }
+
+  /** True while collection is suspended; false in normal operation. */
+  isSuspended(): boolean {
+    return this.suspended;
+  }
+
+  /**
    * Advances every traveling truck by `dtSeconds` of simulated time:
    * each truck moves `speed × dtSeconds` along its route legs, collects
    * at the collection stops it reaches, and unloads at the processing
    * stops it reaches. Before moving, every idle truck whose route
-   * serves a container that currently holds waste is dispatched. A
-   * negative or non-finite duration is refused without changing any
+   * serves a container that currently holds waste is dispatched.
+   * While suspended, `advance` changes nothing at all. A negative or
+   * non-finite duration is refused without changing any
    * state; a zero duration dispatches but moves nothing.
    */
   advance(dtSeconds: number): void {
     if (!isFiniteNumber(dtSeconds) || dtSeconds < 0) {
+      return;
+    }
+    // The suspension gate: a suspended fleet collects nothing, so
+    // positions, stop indices, and cargo stay exactly as they froze.
+    if (this.suspended) {
       return;
     }
     this.dispatchTrucks();
