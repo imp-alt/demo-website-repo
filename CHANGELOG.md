@@ -10,12 +10,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Repeated world entities share one geometry and material instead of each
+  allocating their own, and the simulation ships an optimisation toolkit —
+  instanced entity batches with slot pooling, frustum culling, distance-based
+  LOD tiers, a spatial hash grid, and a deterministic staggered-cadence
+  scheduler — so larger populations can render and update smoothly without
+  changing behaviour.
+
 - A generated city of 100+ inhabitants and dozens of buildings now runs in
   the browser: citizens accumulate needs, decide where to go, walk the road
   graph, occupy homes, shops, and workplaces, and head home again on a
   deterministic day/night cycle, with pedestrian and vehicle activity
   visible in the 3D scene.
-
 - Cities are partitioned into recognizable neighborhoods — residential,
   commercial, industrial, park, and public districts — each growing as a
   coherent set of neighbouring blocks. Districts run distinct day/night
@@ -40,6 +46,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   jam keeps traffic crawling rather than frozen. Every segment's load,
   congestion, and speed factor, plus the citywide traffic level, can be
   inspected.
+
+- Public transportation runs: buses circle fixed routes between the
+  transport stops along the streets, and citizens choose transit when
+  their origin and destination stops share a route — boarding, riding,
+  and alighting happen automatically, and every route, bus, and trip can
+  be inspected.
 - Municipal services can be disrupted and restored: disabling waste
   collection freezes the trucks while garbage piles up and districts grow
   measurably dirtier, and cutting a utility leaves buildings

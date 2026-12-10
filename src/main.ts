@@ -4,6 +4,7 @@ import { FixedTickClock, makeTickRate } from "./sim/clock/index.js";
 import { VehicleSystem } from "./sim/vehicles/index.js";
 import type { VehiclePurpose } from "./sim/vehicles/index.js";
 import { TrafficSystem } from "./sim/traffic/index.js";
+import { TransitSystem } from "./sim/transit/index.js";
 import { createScene } from "./render/scene.js";
 import { DayNightSystem } from "./render/daynight/daynight.js";
 import { CameraRig } from "./render/camera.js";
@@ -72,8 +73,13 @@ const TICK_SECONDS = 1 / TICKS_PER_SECOND;
 const clock = new FixedTickClock(makeTickRate(TICKS_PER_SECOND));
 
 // Traffic congestion tracks the simulated hour, so rush-hour demand follows
-// the same day the citizens' decisions and district hours follow.
+// the same day the citizens' decisions and district hours follow. Transit
+// buses run real routes on the same network — see the TransitSystem setup
+// beside the bus meshes below.
 const trafficSystem = new TrafficSystem(simulation.navGraph);
+// Public transportation runs on the same generated road network; its stops
+// come from the city's transport facilities, wired beside the bus meshes.
+const transitSystem = new TransitSystem(simulation.navGraph);
 const vehicleSystem = new VehicleSystem(simulation.navGraph, {
   traffic: trafficSystem,
 });
@@ -158,6 +164,10 @@ clock.onTick(() => {
     shuttleTargets.set(id, next);
     vehicleSystem.setDestination(id, next);
   }
+
+  // Move the transit buses along their route, serve each stop, and board
+  // and alight riders automatically.
+  transitSystem.advance(TICK_SECONDS);
   secondsSinceTick = 0;
 });
 
@@ -303,27 +313,85 @@ const vehicleBodyColors: Record<VehiclePurpose, number> = {
   waste: VEGETATION_FOLIAGE,
   transit: ACCENT_WINDOW,
 };
-const vehicleGeometry = new THREE.BoxGeometry(1.8, VEHICLE_BODY_HEIGHT, 3.2);
-const vehicleMaterials = new Map<VehiclePurpose, THREE.MeshStandardMaterial>();
+// One box geometry and one material per purpose, shared by every vehicle
+// and bus mesh: the bodies are identical shapes differing only by transform
+// and purpose colour, so sharing keeps a single geometry upload instead of
+// one allocation per mesh.
+const vehicleBodyGeometry = new THREE.BoxGeometry(
+  1.8,
+  VEHICLE_BODY_HEIGHT,
+  3.2
+);
+const vehicleBodyMaterials = new Map<
+  VehiclePurpose,
+  THREE.MeshStandardMaterial
+>(
+  (Object.keys(vehicleBodyColors) as VehiclePurpose[]).map((purpose) => [
+    purpose,
+    new THREE.MeshStandardMaterial({
+      color: vehicleBodyColors[purpose],
+      roughness: 0.6,
+      metalness: 0.0,
+    }),
+  ])
+);
 const vehicleMeshes = new Map<string, THREE.Mesh>();
 for (const id of vehicleSystem.listVehicleIds()) {
   const snapshot = vehicleSystem.vehicleOf(id);
   if (!snapshot) {
     continue;
   }
-  let material = vehicleMaterials.get(snapshot.purpose);
-  if (!material) {
-    material = new THREE.MeshStandardMaterial({
-      color: vehicleBodyColors[snapshot.purpose],
-      roughness: 0.6,
-      metalness: 0.0,
-    });
-    vehicleMaterials.set(snapshot.purpose, material);
-  }
-  const mesh = new THREE.Mesh(vehicleGeometry, material);
+  const mesh = new THREE.Mesh(
+    vehicleBodyGeometry,
+    vehicleBodyMaterials.get(snapshot.purpose)!
+  );
   mesh.castShadow = true;
   objects.scene.add(mesh);
   vehicleMeshes.set(id, mesh);
+}
+
+// Public transportation over the generated city: every generated transport
+// facility becomes a stop, and once the city holds at least two of them one
+// bus loops the first pair of stops along the road network — boarding,
+// riding, and alighting happen inside the transit system. A city whose seed
+// placed fewer than two transport facilities simply runs no bus service.
+const transitStops = simulation.cityBuildings.filter(
+  (building) => building.kind === "transit"
+);
+const BUS_SPEED = 9; // Matches the transit shuttles' pace.
+const BUS_CAPACITY = 12;
+if (transitStops.length >= 2) {
+  const [firstStop, secondStop] = transitStops;
+  transitSystem.defineStop({
+    id: firstStop.entity.id,
+    position: firstStop.entity.position,
+  });
+  transitSystem.defineStop({
+    id: secondStop.entity.id,
+    position: secondStop.entity.position,
+  });
+  transitSystem.defineRoute({
+    routeId: "crosstown",
+    stopIds: [firstStop.entity.id, secondStop.entity.id],
+  });
+  transitSystem.registerBus("bus-crosstown", "crosstown", {
+    speed: BUS_SPEED,
+    capacity: BUS_CAPACITY,
+  });
+}
+
+// One box mesh per transit bus, sharing the vehicle body geometry and the
+// transit-purpose material; each mesh's position is synced every frame from
+// the transit system's interpolated positions, never integrated separately.
+const busMeshes = new Map<string, THREE.Mesh>();
+for (const id of transitSystem.listBusIds()) {
+  const mesh = new THREE.Mesh(
+    vehicleBodyGeometry,
+    vehicleBodyMaterials.get("transit")!
+  );
+  mesh.castShadow = true;
+  objects.scene.add(mesh);
+  busMeshes.set(id, mesh);
 }
 
 // Create the camera rig with orbit controls.
@@ -377,6 +445,20 @@ function animate(): void {
   const vehicleAlpha = Math.min(1, secondsSinceTick / TICK_SECONDS);
   for (const [id, mesh] of vehicleMeshes) {
     const position = vehicleSystem.renderPosition(id, vehicleAlpha);
+    if (!position) {
+      continue;
+    }
+    mesh.position.set(
+      position.x,
+      position.y + VEHICLE_MESH_Y_OFFSET,
+      position.z
+    );
+  }
+
+  // Sync transit bus meshes the same way, from the transit system's
+  // interpolated positions.
+  for (const [id, mesh] of busMeshes) {
+    const position = transitSystem.renderPosition(id, vehicleAlpha);
     if (!position) {
       continue;
     }
