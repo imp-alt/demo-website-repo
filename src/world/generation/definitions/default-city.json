@@ -15,22 +15,32 @@
   "districts": [
     {
       "id": "old-town",
-      "buildingTypes": ["house", "restaurant"],
+      "kind": "residential",
+      "buildingTypes": ["house"],
       "buildingsPerBlock": 3
     },
     {
       "id": "market-district",
-      "buildingTypes": ["grocery", "office"],
+      "kind": "commercial",
+      "buildingTypes": ["grocery", "office", "restaurant"],
       "buildingsPerBlock": 2
     },
     {
       "id": "harbor-works",
-      "buildingTypes": ["warehouse", "factory"],
+      "kind": "industrial",
+      "buildingTypes": ["warehouse", "factory", "waste"],
       "buildingsPerBlock": 2
     },
     {
       "id": "green-quarter",
-      "buildingTypes": ["recreation", "school", "medical"],
+      "kind": "park",
+      "buildingTypes": ["recreation"],
+      "buildingsPerBlock": 1
+    },
+    {
+      "id": "civic-center",
+      "kind": "public",
+      "buildingTypes": ["school", "medical", "municipal", "transit"],
       "buildingsPerBlock": 1
     }
   ]

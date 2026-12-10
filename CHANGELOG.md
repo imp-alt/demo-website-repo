@@ -10,6 +10,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Cities are partitioned into recognizable neighborhoods — residential,
+  commercial, industrial, park, and public districts — each growing as a
+  coherent set of neighbouring blocks. Districts run distinct day/night
+  activity schedules: shops shut overnight while homes stay open and factory
+  shifts continue; parks and civic counters keep their own hours. Closed
+  districts remove their buildings from citizens' choices until they reopen,
+  and every district's kind, bounds, and buildings can be inspected.
+
 - A numeric seed generates a deterministic city layout from a JSON world
   definition: the same seed always rebuilds the same roads, districts, and
   building placements, while different seeds produce different cities.
