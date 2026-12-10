@@ -190,6 +190,28 @@ const vehicleBodyColors: Record<VehiclePurpose, number> = {
   waste: VEGETATION_FOLIAGE,
   transit: ACCENT_WINDOW,
 };
+// One box geometry and one material per purpose, shared by every vehicle
+// and bus mesh: the bodies are identical shapes differing only by transform
+// and purpose colour, so sharing keeps a single geometry upload instead of
+// one allocation per mesh.
+const vehicleBodyGeometry = new THREE.BoxGeometry(
+  1.8,
+  VEHICLE_BODY_HEIGHT,
+  3.2
+);
+const vehicleBodyMaterials = new Map<
+  VehiclePurpose,
+  THREE.MeshStandardMaterial
+>(
+  (Object.keys(vehicleBodyColors) as VehiclePurpose[]).map((purpose) => [
+    purpose,
+    new THREE.MeshStandardMaterial({
+      color: vehicleBodyColors[purpose],
+      roughness: 0.6,
+      metalness: 0.0,
+    }),
+  ])
+);
 const vehicleMeshes = new Map<string, THREE.Mesh>();
 for (const id of vehicleSystem.listVehicleIds()) {
   const snapshot = vehicleSystem.vehicleOf(id);
@@ -197,12 +219,8 @@ for (const id of vehicleSystem.listVehicleIds()) {
     continue;
   }
   const mesh = new THREE.Mesh(
-    new THREE.BoxGeometry(1.8, VEHICLE_BODY_HEIGHT, 3.2),
-    new THREE.MeshStandardMaterial({
-      color: vehicleBodyColors[snapshot.purpose],
-      roughness: 0.6,
-      metalness: 0.0,
-    })
+    vehicleBodyGeometry,
+    vehicleBodyMaterials.get(snapshot.purpose)!
   );
   mesh.castShadow = true;
   objects.scene.add(mesh);
@@ -449,12 +467,8 @@ transitSystem.registerBus("bus-12", "12", {
 const busMeshes = new Map<string, THREE.Mesh>();
 for (const id of transitSystem.listBusIds()) {
   const mesh = new THREE.Mesh(
-    new THREE.BoxGeometry(1.8, VEHICLE_BODY_HEIGHT, 3.2),
-    new THREE.MeshStandardMaterial({
-      color: ACCENT_WINDOW,
-      roughness: 0.6,
-      metalness: 0.0,
-    })
+    vehicleBodyGeometry,
+    vehicleBodyMaterials.get("transit")!
   );
   mesh.castShadow = true;
   objects.scene.add(mesh);

@@ -10,6 +10,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Repeated world entities share one geometry and material instead of each
+  allocating their own, and the simulation ships an optimisation toolkit —
+  instanced entity batches with slot pooling, frustum culling, distance-based
+  LOD tiers, a spatial hash grid, and a deterministic staggered-cadence
+  scheduler — so larger populations can render and update smoothly without
+  changing behaviour.
+
 - Cities are partitioned into recognizable neighborhoods — residential,
   commercial, industrial, park, and public districts — each growing as a
   coherent set of neighbouring blocks. Districts run distinct day/night
