@@ -10,6 +10,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- A numeric seed generates a deterministic city layout from a JSON world
+  definition: the same seed always rebuilds the same roads, districts, and
+  building placements, while different seeds produce different cities.
+
 - Municipal services can be disrupted and restored: disabling waste
   collection freezes the trucks while garbage piles up and districts grow
   measurably dirtier, and cutting a utility leaves buildings
