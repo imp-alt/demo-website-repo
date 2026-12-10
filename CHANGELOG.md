@@ -26,6 +26,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   destinations: they move along the road network at their own speed,
   and their rendered position blends smoothly between simulation ticks
   instead of snapping from place to place.
+
+- Streets congest with traffic and slow vehicles down: each road segment
+  carries a congestion level that rises as more vehicles crowd onto it,
+  and commuting hours bring noticeably heavier traffic than midday — the
+  same trip takes longer during the rush hour, while even the worst
+  jam keeps traffic crawling rather than frozen. Every segment's load,
+  congestion, and speed factor, plus the citywide traffic level, can be
+  inspected.
+
 - Public transportation runs: buses circle fixed routes between the
   transport stops along the streets, and citizens choose transit when
   their origin and destination stops share a route — boarding, riding,

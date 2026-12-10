@@ -51,6 +51,7 @@ import { createMunicipalBuildingMesh } from "./buildings/municipal-geometry.js";
 import { varyMunicipalBuilding } from "./buildings/municipal-variants.js";
 import { VehicleSystem } from "./sim/vehicles/index.js";
 import type { VehiclePurpose } from "./sim/vehicles/index.js";
+import { TrafficSystem } from "./sim/traffic/index.js";
 import { TransitSystem } from "./sim/transit/index.js";
 import type { Position } from "./core/types/index.js";
 import {
@@ -78,13 +79,17 @@ let simTime = 0;
 let insideSince: number | null = null;
 
 // Vehicles drive the road network toward delivery and waste
-// destinations. What dispatches them, traffic congestion (M4.4), and
-// distinct vehicle models belong to later milestones; these entities
+// destinations. Traffic congestion slows them on crowded segments, and
+// the rush-hour windows around the work day add commuter demand on top,
+// while distinct vehicle models belong to later milestones; these entities
 // carry only the purpose, destination, and movement data. Each shuttle
 // runs between the two endpoints of the road network so its motion stays
 // continuous. Transit buses run real routes instead — see the
 // TransitSystem setup beside the transport facilities below.
-const vehicleSystem = new VehicleSystem(world.navGraph);
+const trafficSystem = new TrafficSystem(world.navGraph);
+const vehicleSystem = new VehicleSystem(world.navGraph, {
+  traffic: trafficSystem,
+});
 const transitSystem = new TransitSystem(world.navGraph);
 const VEHICLE_SPEED = 6; // World units per simulated second.
 const TICK_SECONDS = 1 / tickRate;
@@ -130,8 +135,12 @@ clock.onTick(() => {
     }
   }
 
-  // Advance vehicle movement, then re-dispatch arrivals to the far
-  // endpoint so the shuttles never sit still.
+  // Feed the traffic system the current hour of day so rush-hour demand
+  // tracks the day/night cycle, then advance vehicle movement — which
+  // records segment occupancy and slows vehicles on congested segments —
+  // and re-dispatch arrivals to the far endpoint so the shuttles never
+  // sit still.
+  trafficSystem.setTimeOfDay(dayNight.hour);
   vehicleSystem.advance(dt);
   for (const [id, target] of vehicleTargets) {
     const snapshot = vehicleSystem.vehicleOf(id);
@@ -509,12 +518,14 @@ function animate(): void {
   const elapsed = (currentTime - lastTime) / 1000; // Convert to seconds.
   lastTime = currentTime;
 
-  // Advance the simulation clock by the elapsed time.
-  clock.update(elapsed);
-
-  // Advance and apply the day/night cycle (sky, lights, emissives).
+  // Advance and apply the day/night cycle (sky, lights, emissives) before
+  // the clock fires ticks: the tick handler reads the current hour from
+  // here for traffic demand, so the hour must not lag behind the tick.
   dayNight.advance(elapsed);
   dayNight.apply(objects.scene, objects.lights);
+
+  // Advance the simulation clock by the elapsed time.
+  clock.update(elapsed);
 
   // Update the renderer to reflect the current simulation state.
   updateRenderer(objects, world);

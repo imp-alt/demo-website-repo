@@ -22,3 +22,8 @@ export type {
   WasteContainerKind,
 } from "../sim/waste/generation/index.js";
 export type { WasteStorageDepositResult } from "../sim/waste/storage/index.js";
+export type {
+  CityTrafficState,
+  RushWindow,
+  SegmentCongestionState,
+} from "../sim/traffic/index.js";
