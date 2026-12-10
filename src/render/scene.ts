@@ -37,7 +37,9 @@ const BUILDING_B_COLOR = 0x5b8fa8;
 
 export function createScene(
   renderer: THREE.WebGLRenderer,
-  citizen?: Citizen
+  citizen?: Citizen,
+  /** Side length of the ground plane; generated cities pass their extent. */
+  groundExtent = 100
 ): SceneObjects {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x87ceeb); // Sky blue
@@ -53,14 +55,14 @@ export function createScene(
   camera.lookAt(15, 2, 10);
 
   // Ground plane: a large flat box at y = 0.
-  const groundGeometry = new THREE.BoxGeometry(100, 0.1, 100);
+  const groundGeometry = new THREE.BoxGeometry(groundExtent, 0.1, groundExtent);
   const groundMaterial = new THREE.MeshStandardMaterial({
     color: GROUND_COLOR,
     roughness: 0.9,
     metalness: 0.0,
   });
   const ground = new THREE.Mesh(groundGeometry, groundMaterial);
-  ground.position.set(0, -0.05, 10);
+  ground.position.set(0, -0.05, 0);
   ground.receiveShadow = true;
   scene.add(ground);
 
