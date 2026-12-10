@@ -49,6 +49,14 @@ import { varyTransitFacility } from "./buildings/transit-variants.js";
 import { createMunicipalBuilding } from "./buildings/municipal.js";
 import { createMunicipalBuildingMesh } from "./buildings/municipal-geometry.js";
 import { varyMunicipalBuilding } from "./buildings/municipal-variants.js";
+import { VehicleSystem } from "./sim/vehicles/index.js";
+import type { VehiclePurpose } from "./sim/vehicles/index.js";
+import type { Position } from "./core/types/index.js";
+import {
+  ACCENT_SIGN,
+  ACCENT_WINDOW,
+  VEGETATION_FOLIAGE,
+} from "./render/palette.js";
 
 // Create the world with one citizen and two buildings.
 const world = createWorld();
@@ -68,6 +76,49 @@ const STAY_SECONDS = 5;
 let simTime = 0;
 let insideSince: number | null = null;
 
+// Vehicles drive the road network toward delivery, waste, and transit
+// destinations. What dispatches them, traffic congestion (M4.4), and
+// distinct vehicle models belong to later milestones; these entities
+// carry only the purpose, destination, and movement data. Each shuttle
+// runs between the two endpoints of the road network so its motion stays
+// continuous.
+const vehicleSystem = new VehicleSystem(world.navGraph);
+const VEHICLE_SPEED = 6; // World units per simulated second.
+const TICK_SECONDS = 1 / tickRate;
+const roadEndpoints = world.navGraph.nodes.filter(
+  (node) => node.kind === "road"
+);
+const endpointA = roadEndpoints[0];
+const endpointB = roadEndpoints[roadEndpoints.length - 1];
+
+vehicleSystem.registerVehicle("vehicle-delivery", "delivery", {
+  start: endpointA.position,
+  destination: endpointB.position,
+  speed: VEHICLE_SPEED,
+});
+vehicleSystem.registerVehicle("vehicle-waste", "waste", {
+  start: endpointB.position,
+  destination: endpointA.position,
+  speed: VEHICLE_SPEED,
+});
+vehicleSystem.registerVehicle("vehicle-transit", "transit", {
+  start: endpointA.position,
+  destination: endpointB.position,
+  speed: VEHICLE_SPEED * 1.5,
+});
+
+// The endpoint each shuttle turns around at when it arrives; flipped on
+// every arrival so the vehicles keep moving.
+const vehicleTargets = new Map<string, Position>([
+  ["vehicle-delivery", endpointB.position],
+  ["vehicle-waste", endpointA.position],
+  ["vehicle-transit", endpointB.position],
+]);
+
+// Seconds elapsed since the last simulation tick; drives the render-side
+// interpolation of vehicle meshes between tick positions.
+let secondsSinceTick = 0;
+
 // Subscribe to tick events to drive the enter-building activity.
 clock.onTick(() => {
   const dt = 1 / tickRate; // Time per tick in seconds.
@@ -81,6 +132,21 @@ clock.onTick(() => {
       insideSince = null;
     }
   }
+
+  // Advance vehicle movement, then re-dispatch arrivals to the far
+  // endpoint so the shuttles never sit still.
+  vehicleSystem.advance(dt);
+  for (const [id, target] of vehicleTargets) {
+    const snapshot = vehicleSystem.vehicleOf(id);
+    if (!snapshot || snapshot.state !== "arrived") {
+      continue;
+    }
+    const next =
+      target === endpointB.position ? endpointA.position : endpointB.position;
+    vehicleTargets.set(id, next);
+    vehicleSystem.setDestination(id, next);
+  }
+  secondsSinceTick = 0;
 });
 
 // Create the renderer first so it can be passed to createScene for shadow config.
@@ -103,6 +169,36 @@ const FURNITURE_SEED = 20250214;
 const VEGETATION_SEED = 777001;
 buildStreetFurniture(objects.scene, roadLayout, FURNITURE_SEED);
 buildVegetation(objects.scene, roadLayout, VEGETATION_SEED);
+
+// One placeholder box mesh per vehicle, colored by purpose through the
+// palette tokens; distinct vehicle models belong to a later milestone.
+// Each mesh's position is synced every frame from the simulation's
+// interpolated render position, never integrated separately.
+const VEHICLE_BODY_HEIGHT = 1.4;
+const VEHICLE_MESH_Y_OFFSET = VEHICLE_BODY_HEIGHT / 2 + 0.06; // Rest above the road surface.
+const vehicleBodyColors: Record<VehiclePurpose, number> = {
+  delivery: ACCENT_SIGN,
+  waste: VEGETATION_FOLIAGE,
+  transit: ACCENT_WINDOW,
+};
+const vehicleMeshes = new Map<string, THREE.Mesh>();
+for (const id of vehicleSystem.listVehicleIds()) {
+  const snapshot = vehicleSystem.vehicleOf(id);
+  if (!snapshot) {
+    continue;
+  }
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(1.8, VEHICLE_BODY_HEIGHT, 3.2),
+    new THREE.MeshStandardMaterial({
+      color: vehicleBodyColors[snapshot.purpose],
+      roughness: 0.6,
+      metalness: 0.0,
+    })
+  );
+  mesh.castShadow = true;
+  objects.scene.add(mesh);
+  vehicleMeshes.set(id, mesh);
+}
 
 // Create a residential house entity and add its mesh to the scene.
 const house = createHouse("house-1", { x: 10, y: 0, z: 10 }, 6, 42);
@@ -394,6 +490,23 @@ function animate(): void {
     [{ citizen: world.citizen, mesh: objects.citizenMesh }],
     occupancyTracker
   );
+
+  // Sync vehicle meshes with the fraction of the current tick interval
+  // already elapsed, blending each vehicle between its previous and
+  // current simulation-tick positions.
+  secondsSinceTick += elapsed;
+  const vehicleAlpha = Math.min(1, secondsSinceTick / TICK_SECONDS);
+  for (const [id, mesh] of vehicleMeshes) {
+    const position = vehicleSystem.renderPosition(id, vehicleAlpha);
+    if (!position) {
+      continue;
+    }
+    mesh.position.set(
+      position.x,
+      position.y + VEHICLE_MESH_Y_OFFSET,
+      position.z
+    );
+  }
 
   // Update camera rig (orbit damping).
   rig.update();

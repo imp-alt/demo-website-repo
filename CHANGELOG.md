@@ -10,6 +10,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Vehicles travel the streets toward delivery, waste, and transit
+  destinations: they move along the road network at their own speed,
+  and their rendered position blends smoothly between simulation ticks
+  instead of snapping from place to place.
+
 - Municipal services can be disrupted and restored: disabling waste
   collection freezes the trucks while garbage piles up and districts grow
   measurably dirtier, and cutting a utility leaves buildings
