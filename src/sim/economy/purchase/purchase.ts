@@ -1,5 +1,6 @@
 import type { Citizen } from "../../../core/types/index.js";
 import type { BusinessFinances } from "../business/index.js";
+import type { EconomicEventRecorder } from "../../events/economic/index.js";
 
 /**
  * The stock ledger a purchase decrements. `GroceryStock` satisfies this
@@ -81,6 +82,12 @@ export interface PurchaseLedgers {
    * purchase succeeds; revenue is not recorded when it is absent.
    */
   readonly finances?: BusinessFinances;
+  /**
+   * The economic event log that receives a purchase-completed record
+   * with the transaction's cause context; nothing is recorded when it
+   * is absent. Refusals move no money and never reach the log.
+   */
+  readonly events?: EconomicEventRecorder;
 }
 
 /**
@@ -97,8 +104,10 @@ export interface PurchaseLedgers {
  * no purchase is ever applied twice by one call.
  *
  * A successful purchase also records the price as the business's revenue
- * when the ledgers carry a `BusinessFinances` tracker; a refused purchase
- * records no revenue.
+ * when the ledgers carry a `BusinessFinances` tracker, and records a
+ * purchase-completed economic event with its cause context when they
+ * carry an `EconomicEventRecorder`; a refused purchase records neither,
+ * because it moves no money.
  *
  * The citizen's fields are readonly, so the balance is updated through the
  * same mutable-internal cast the finance and movement systems use; the
@@ -130,5 +139,11 @@ export function executePurchase(
   };
   ledgers.businesses.credit(request.businessId, price);
   ledgers.finances?.recordRevenue(request.businessId, price);
+  ledgers.events?.recordPurchase({
+    citizenId: citizen.id,
+    businessId: request.businessId,
+    item: request.item,
+    priceCents: price,
+  });
   return { ok: true, priceCents: price };
 }
