@@ -23,6 +23,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the balance, each service's spending, and the disruption history can be
   inspected.
 
+- Economic transactions can be inspected afterwards with why each
+  occurred: every completed purchase and income payment is recorded as
+  a typed event carrying its cause context — who was involved and what
+  moved — in a bounded log that keeps only the most recent records.
+
 - Buildings consume electricity and water as simulated time advances:
   a utility outage or a supply shortfall makes the affected buildings
   non-operational until supply covers their demand again, and each
