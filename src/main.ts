@@ -1,158 +1,161 @@
 import * as THREE from "three";
-import { createWorld } from "./sim/world.js";
-import { OccupancyTracker } from "./sim/occupancy.js";
-import { enterBuildingActivity } from "./sim/activities/enter-building.js";
-import { syncOccupancyMeshes } from "./render/occupancy.js";
-import { createScene } from "./render/scene.js";
-import { updateRenderer } from "./render/renderer.js";
-import { DayNightSystem } from "./render/daynight/daynight.js";
-import { CameraRig } from "./render/camera.js";
-import { FixedTickClock } from "./sim/clock/index.js";
-import { makeTickRate } from "./sim/clock/index.js";
-import { buildRoadNetwork } from "./world/roads.js";
-import { graphToRoadLayout } from "./nav/roads.js";
-import { buildStreetFurniture } from "./world/furniture/furniture.js";
-import { buildVegetation } from "./world/vegetation/vegetation.js";
-import { createHouse } from "./buildings/house.js";
-import { createHouseMesh } from "./buildings/house-geometry.js";
-import { varyHouse } from "./buildings/house-variants.js";
-import { createRestaurant } from "./buildings/restaurant.js";
-import { createRestaurantMesh } from "./buildings/restaurant-geometry.js";
-import { varyRestaurant } from "./buildings/restaurant-variants.js";
-import { createGrocery } from "./buildings/grocery.js";
-import { createGroceryMesh } from "./buildings/grocery-geometry.js";
-import { varyGrocery } from "./buildings/grocery-variants.js";
-import { createOffice } from "./buildings/office.js";
-import { createOfficeMesh } from "./buildings/office-geometry.js";
-import { varyOffice } from "./buildings/office-variants.js";
-import { createFactory } from "./buildings/factory.js";
-import { createFactoryMesh } from "./buildings/factory-geometry.js";
-import { varyFactory } from "./buildings/factory-variants.js";
-import { createWarehouse } from "./buildings/warehouse.js";
-import { createWarehouseMesh } from "./buildings/warehouse-geometry.js";
-import { varyWarehouse } from "./buildings/warehouse-variants.js";
-import { createSchool } from "./buildings/school.js";
-import { createSchoolMesh } from "./buildings/school-geometry.js";
-import { varySchool } from "./buildings/school-variants.js";
-import { createMedical } from "./buildings/medical.js";
-import { createMedicalMesh } from "./buildings/medical-geometry.js";
-import { varyMedical } from "./buildings/medical-variants.js";
-import { createRecreationFacility } from "./buildings/recreation.js";
-import { createRecreationFacilityMesh } from "./buildings/recreation-geometry.js";
-import { varyRecreationFacility } from "./buildings/recreation-variants.js";
-import { createWasteFacility } from "./buildings/waste.js";
-import { createWasteFacilityMesh } from "./buildings/waste-geometry.js";
-import { varyWasteFacility } from "./buildings/waste-variants.js";
-import { createTransitFacility } from "./buildings/transit.js";
-import { createTransitFacilityMesh } from "./buildings/transit-geometry.js";
-import { varyTransitFacility } from "./buildings/transit-variants.js";
-import { createMunicipalBuilding } from "./buildings/municipal.js";
-import { createMunicipalBuildingMesh } from "./buildings/municipal-geometry.js";
-import { varyMunicipalBuilding } from "./buildings/municipal-variants.js";
+import { CitySimulation } from "./sim/city/index.js";
+import { FixedTickClock, makeTickRate } from "./sim/clock/index.js";
 import { VehicleSystem } from "./sim/vehicles/index.js";
 import type { VehiclePurpose } from "./sim/vehicles/index.js";
 import { TrafficSystem } from "./sim/traffic/index.js";
-import type { Position } from "./core/types/index.js";
+import { createScene } from "./render/scene.js";
+import { DayNightSystem } from "./render/daynight/daynight.js";
+import { CameraRig } from "./render/camera.js";
+import { createCitizenMesh } from "./render/citizen.js";
+import { varyAppearance } from "./render/citizen-appearance.js";
+import {
+  syncOccupancyMeshes,
+  type CitizenMeshPair,
+} from "./render/occupancy.js";
 import {
   ACCENT_SIGN,
   ACCENT_WINDOW,
   VEGETATION_FOLIAGE,
 } from "./render/palette.js";
+import { buildRoadNetwork } from "./world/roads.js";
+import { graphToRoadLayout } from "./nav/roads.js";
+import { buildStreetFurniture } from "./world/furniture/furniture.js";
+import { buildVegetation } from "./world/vegetation/vegetation.js";
+import { createHouseMesh } from "./buildings/house-geometry.js";
+import { varyHouse } from "./buildings/house-variants.js";
+import type { House } from "./buildings/house-types.js";
+import { createRestaurantMesh } from "./buildings/restaurant-geometry.js";
+import { varyRestaurant } from "./buildings/restaurant-variants.js";
+import type { Restaurant } from "./buildings/restaurant-types.js";
+import { createGroceryMesh } from "./buildings/grocery-geometry.js";
+import { varyGrocery } from "./buildings/grocery-variants.js";
+import type { Grocery } from "./buildings/grocery-types.js";
+import { createOfficeMesh } from "./buildings/office-geometry.js";
+import { varyOffice } from "./buildings/office-variants.js";
+import type { Office } from "./buildings/office-types.js";
+import { createFactoryMesh } from "./buildings/factory-geometry.js";
+import { varyFactory } from "./buildings/factory-variants.js";
+import type { Factory } from "./buildings/factory-types.js";
+import { createWarehouseMesh } from "./buildings/warehouse-geometry.js";
+import { varyWarehouse } from "./buildings/warehouse-variants.js";
+import type { Warehouse } from "./buildings/warehouse-types.js";
+import { createSchoolMesh } from "./buildings/school-geometry.js";
+import { varySchool } from "./buildings/school-variants.js";
+import type { School } from "./buildings/school-types.js";
+import { createMedicalMesh } from "./buildings/medical-geometry.js";
+import { varyMedical } from "./buildings/medical-variants.js";
+import type { Medical } from "./buildings/medical-types.js";
+import { createRecreationFacilityMesh } from "./buildings/recreation-geometry.js";
+import { varyRecreationFacility } from "./buildings/recreation-variants.js";
+import type { RecreationFacility } from "./buildings/recreation-types.js";
+import { createWasteFacilityMesh } from "./buildings/waste-geometry.js";
+import { varyWasteFacility } from "./buildings/waste-variants.js";
+import type { WasteFacility } from "./buildings/waste-types.js";
+import { createTransitFacilityMesh } from "./buildings/transit-geometry.js";
+import { varyTransitFacility } from "./buildings/transit-variants.js";
+import type { TransitFacility } from "./buildings/transit-types.js";
+import { createMunicipalBuildingMesh } from "./buildings/municipal-geometry.js";
+import { varyMunicipalBuilding } from "./buildings/municipal-variants.js";
+import type { MunicipalBuilding } from "./buildings/municipal-types.js";
+import type { Building, Position } from "./core/types/index.js";
 
-// Create the world with one citizen and two buildings.
-const world = createWorld();
+// The city: one generated world of dozens of buildings running a population
+// of 100+ citizens through the needs → decide → travel → stay loop. The
+// renderer below is a pure consumer of this simulation's read-only state.
+const simulation = new CitySimulation();
 
-// Create the simulation clock at 10 ticks per second.
-const tickRate = makeTickRate(10);
-const clock = new FixedTickClock(tickRate);
+// Simulation clock at 10 ticks per second; every tick advances the whole
+// city by one fixed step.
+const TICKS_PER_SECOND = 10;
+const TICK_SECONDS = 1 / TICKS_PER_SECOND;
+const clock = new FixedTickClock(makeTickRate(TICKS_PER_SECOND));
 
-// Virtual occupancy: the citizen walks to building B, is occupied inside
-// for a fixed stay, then emerges at building B's exit point.
-const occupancyTracker = new OccupancyTracker();
-const enterActivity = enterBuildingActivity(world.citizen, world.buildings[1], {
-  navGraph: world.navGraph,
-  tracker: occupancyTracker,
-});
-const STAY_SECONDS = 5;
-let simTime = 0;
-let insideSince: number | null = null;
-
-// Vehicles drive the road network toward delivery, waste, and transit
-// destinations. Traffic congestion slows them on crowded segments, and
-// the rush-hour windows around the work day add commuter demand on top,
-// while distinct vehicle models belong to later milestones; these entities
-// carry only the purpose, destination, and movement data. Each shuttle
-// runs between the two endpoints of the road network so its motion stays
-// continuous.
-const trafficSystem = new TrafficSystem(world.navGraph);
-const vehicleSystem = new VehicleSystem(world.navGraph, {
+// Traffic congestion tracks the simulated hour, so rush-hour demand follows
+// the same day the citizens' decisions and district hours follow.
+const trafficSystem = new TrafficSystem(simulation.navGraph);
+const vehicleSystem = new VehicleSystem(simulation.navGraph, {
   traffic: trafficSystem,
 });
-const VEHICLE_SPEED = 6; // World units per simulated second.
-const TICK_SECONDS = 1 / tickRate;
-const roadEndpoints = world.navGraph.nodes.filter(
+
+// Purposeful shuttles keep the streets alive: delivery, waste, and transit
+// vehicles drive between three corridor endpoints of the generated road
+// grid. Each shuttle turns around at whichever endpoint of its pair it
+// reaches, so its motion never stops. Distinct vehicle models belong to a
+// later milestone; these carry only purpose, destination, and movement data.
+const roadNodes = simulation.navGraph.nodes.filter(
   (node) => node.kind === "road"
 );
-const endpointA = roadEndpoints[0];
-const endpointB = roadEndpoints[roadEndpoints.length - 1];
+const endpointA = roadNodes[0].position;
+const endpointB = roadNodes[roadNodes.length - 1].position;
+const endpointMid = roadNodes[Math.floor(roadNodes.length / 2)].position;
 
-vehicleSystem.registerVehicle("vehicle-delivery", "delivery", {
-  start: endpointA.position,
-  destination: endpointB.position,
-  speed: VEHICLE_SPEED,
-});
-vehicleSystem.registerVehicle("vehicle-waste", "waste", {
-  start: endpointB.position,
-  destination: endpointA.position,
-  speed: VEHICLE_SPEED,
-});
-vehicleSystem.registerVehicle("vehicle-transit", "transit", {
-  start: endpointA.position,
-  destination: endpointB.position,
-  speed: VEHICLE_SPEED * 1.5,
-});
+const VEHICLE_SPECS: ReadonlyArray<{
+  readonly purpose: VehiclePurpose;
+  readonly speed: number;
+}> = [
+  { purpose: "delivery", speed: 6 },
+  { purpose: "waste", speed: 5 },
+  { purpose: "transit", speed: 9 },
+];
 
-// The endpoint each shuttle turns around at when it arrives; flipped on
-// every arrival so the vehicles keep moving.
-const vehicleTargets = new Map<string, Position>([
-  ["vehicle-delivery", endpointB.position],
-  ["vehicle-waste", endpointA.position],
-  ["vehicle-transit", endpointB.position],
-]);
+const endpointPairs: readonly (readonly [Position, Position])[] = [
+  [endpointA, endpointB],
+  [endpointA, endpointMid],
+  [endpointMid, endpointB],
+];
+
+/** The two endpoints a shuttle drives between, for turn-around routing. */
+interface ShuttleRoute {
+  readonly a: Position;
+  readonly b: Position;
+}
+
+const shuttleRoutes = new Map<string, ShuttleRoute>();
+const shuttleTargets = new Map<string, Position>();
+for (let i = 0; i < 9; i += 1) {
+  const spec = VEHICLE_SPECS[i % VEHICLE_SPECS.length];
+  const [from, to] =
+    endpointPairs[Math.floor(i / VEHICLE_SPECS.length) % endpointPairs.length];
+  const reversed = i % 2 === 1;
+  const start = reversed ? to : from;
+  const destination = reversed ? from : to;
+  const id = `vehicle-${String(i)}-${spec.purpose}`;
+  vehicleSystem.registerVehicle(id, spec.purpose, {
+    start,
+    destination,
+    speed: spec.speed,
+  });
+  shuttleRoutes.set(id, { a: from, b: to });
+  shuttleTargets.set(id, destination);
+}
 
 // Seconds elapsed since the last simulation tick; drives the render-side
 // interpolation of vehicle meshes between tick positions.
 let secondsSinceTick = 0;
 
-// Subscribe to tick events to drive the enter-building activity.
 clock.onTick(() => {
-  const dt = 1 / tickRate; // Time per tick in seconds.
-  simTime += dt;
-  enterActivity.update(dt, simTime);
-  if (enterActivity.isInside) {
-    if (insideSince === null) {
-      insideSince = simTime;
-    } else if (simTime - insideSince >= STAY_SECONDS) {
-      enterActivity.finish(simTime);
-      insideSince = null;
-    }
-  }
+  simulation.update(TICK_SECONDS);
+  trafficSystem.setTimeOfDay(simulation.timeOfDay);
+  vehicleSystem.advance(TICK_SECONDS);
 
-  // Feed the traffic system the current hour of day so rush-hour demand
-  // tracks the day/night cycle, then advance vehicle movement — which
-  // records segment occupancy and slows vehicles on congested segments —
-  // and re-dispatch arrivals to the far endpoint so the shuttles never
-  // sit still.
-  trafficSystem.setTimeOfDay(dayNight.hour);
-  vehicleSystem.advance(dt);
-  for (const [id, target] of vehicleTargets) {
+  // Re-dispatch arrivals toward the far endpoint of their pair so the
+  // shuttles never sit still.
+  for (const [id, target] of shuttleTargets) {
     const snapshot = vehicleSystem.vehicleOf(id);
     if (!snapshot || snapshot.state !== "arrived") {
       continue;
     }
-    const next =
-      target === endpointB.position ? endpointA.position : endpointB.position;
-    vehicleTargets.set(id, next);
+    const route = shuttleRoutes.get(id);
+    if (!route) {
+      continue;
+    }
+    const sameAsA =
+      target.x === route.a.x &&
+      target.y === route.a.y &&
+      target.z === route.a.z;
+    const next = sameAsA ? route.b : route.a;
+    shuttleTargets.set(id, next);
     vehicleSystem.setDestination(id, next);
   }
   secondsSinceTick = 0;
@@ -164,25 +167,135 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 document.body.appendChild(renderer.domElement);
 
-// Create the scene (includes lighting and shadow setup).
-const objects = createScene(renderer, world.citizen);
+// Scene scaffolding sized to the generated city's map extent.
+const groundSize =
+  Math.max(simulation.mapSize.width, simulation.mapSize.depth) + 60;
+const objects = createScene(renderer, { groundSize });
 
 // Build the road network from the navigation graph.
-buildRoadNetwork(objects.scene, world.navGraph);
+buildRoadNetwork(objects.scene, simulation.navGraph);
 
 // Line the streets with street furniture and vegetation. Both are placed
-// deterministically from the road layout with fixed seeds, so the same world
+// deterministically from the road layout with fixed seeds, so the same city
 // always renders the same verge detail.
-const roadLayout = graphToRoadLayout(world.navGraph);
+const roadLayout = graphToRoadLayout(simulation.navGraph);
 const FURNITURE_SEED = 20250214;
 const VEGETATION_SEED = 777001;
 buildStreetFurniture(objects.scene, roadLayout, FURNITURE_SEED);
 buildVegetation(objects.scene, roadLayout, VEGETATION_SEED);
 
-// One placeholder box mesh per vehicle, colored by purpose through the
-// palette tokens; distinct vehicle models belong to a later milestone.
-// Each mesh's position is synced every frame from the simulation's
-// interpolated render position, never integrated separately.
+// Every generated building becomes its typed mesh, varied by the seed the
+// assembly assigned it. Assembly builds each placement with the factory
+// matching its kind, so the entity casts below are sound.
+const BUILDING_MESH_BUILDERS: Record<
+  string,
+  (entity: Building) => THREE.Object3D
+> = {
+  house: (entity) => {
+    const house = entity as House;
+    const mesh = createHouseMesh(house);
+    varyHouse(mesh, house.seed);
+    return mesh;
+  },
+  restaurant: (entity) => {
+    const restaurant = entity as Restaurant;
+    const mesh = createRestaurantMesh(restaurant);
+    varyRestaurant(mesh, restaurant.seed);
+    return mesh;
+  },
+  grocery: (entity) => {
+    const grocery = entity as Grocery;
+    const mesh = createGroceryMesh(grocery);
+    varyGrocery(mesh, grocery.seed);
+    return mesh;
+  },
+  office: (entity) => {
+    const office = entity as Office;
+    const mesh = createOfficeMesh(office);
+    varyOffice(mesh, office.seed);
+    return mesh;
+  },
+  factory: (entity) => {
+    const factory = entity as Factory;
+    const mesh = createFactoryMesh(factory);
+    varyFactory(mesh, factory.seed);
+    return mesh;
+  },
+  warehouse: (entity) => {
+    const warehouse = entity as Warehouse;
+    const mesh = createWarehouseMesh(warehouse);
+    varyWarehouse(mesh, warehouse.seed);
+    return mesh;
+  },
+  school: (entity) => {
+    const school = entity as School;
+    const mesh = createSchoolMesh(school);
+    varySchool(mesh, school.seed);
+    return mesh;
+  },
+  medical: (entity) => {
+    const medical = entity as Medical;
+    const mesh = createMedicalMesh(medical);
+    varyMedical(mesh, medical.seed);
+    return mesh;
+  },
+  recreation: (entity) => {
+    const facility = entity as RecreationFacility;
+    const mesh = createRecreationFacilityMesh(facility);
+    varyRecreationFacility(mesh, facility.seed);
+    return mesh;
+  },
+  waste: (entity) => {
+    const facility = entity as WasteFacility;
+    const mesh = createWasteFacilityMesh(facility);
+    varyWasteFacility(mesh, facility.seed);
+    return mesh;
+  },
+  transit: (entity) => {
+    const facility = entity as TransitFacility;
+    const mesh = createTransitFacilityMesh(facility);
+    varyTransitFacility(mesh, facility.seed);
+    return mesh;
+  },
+  municipal: (entity) => {
+    const building = entity as MunicipalBuilding;
+    const mesh = createMunicipalBuildingMesh(building);
+    varyMunicipalBuilding(mesh, building.seed);
+    return mesh;
+  },
+};
+
+for (const cityBuilding of simulation.cityBuildings) {
+  const builder = BUILDING_MESH_BUILDERS[cityBuilding.kind];
+  if (builder === undefined) {
+    throw new Error(`No mesh builder for building kind "${cityBuilding.kind}"`);
+  }
+  objects.scene.add(builder(cityBuilding.entity));
+}
+
+// One low-poly capsule per inhabitant, colored by the seeded appearance
+// variation. Crowd tuning keeps the meshes unshadowed: a hundred shadow
+// casters would cost frame rate for little visible gain at city scale, and
+// instancing/LOD belongs to the performance milestone. Positions and
+// visibility sync every frame from simulation truth via syncOccupancyMeshes,
+// which hides a citizen while they occupy a building.
+const citizenMeshes: CitizenMeshPair[] = [];
+for (const citizen of simulation.citizens) {
+  const mesh = createCitizenMesh(citizen);
+  const appearanceSeed =
+    (citizen as { identity?: { appearanceSeed?: number } }).identity
+      ?.appearanceSeed ?? 0;
+  varyAppearance(mesh, appearanceSeed);
+  mesh.castShadow = false;
+  mesh.receiveShadow = false;
+  objects.scene.add(mesh);
+  citizenMeshes.push({ citizen, mesh });
+}
+
+// One box mesh per vehicle, colored by purpose through the palette tokens;
+// geometry and materials are shared across the fleet. Each mesh's position
+// is synced every frame from the simulation's interpolated render position,
+// never integrated separately.
 const VEHICLE_BODY_HEIGHT = 1.4;
 const VEHICLE_MESH_Y_OFFSET = VEHICLE_BODY_HEIGHT / 2 + 0.06; // Rest above the road surface.
 const vehicleBodyColors: Record<VehiclePurpose, number> = {
@@ -190,278 +303,38 @@ const vehicleBodyColors: Record<VehiclePurpose, number> = {
   waste: VEGETATION_FOLIAGE,
   transit: ACCENT_WINDOW,
 };
+const vehicleGeometry = new THREE.BoxGeometry(1.8, VEHICLE_BODY_HEIGHT, 3.2);
+const vehicleMaterials = new Map<VehiclePurpose, THREE.MeshStandardMaterial>();
 const vehicleMeshes = new Map<string, THREE.Mesh>();
 for (const id of vehicleSystem.listVehicleIds()) {
   const snapshot = vehicleSystem.vehicleOf(id);
   if (!snapshot) {
     continue;
   }
-  const mesh = new THREE.Mesh(
-    new THREE.BoxGeometry(1.8, VEHICLE_BODY_HEIGHT, 3.2),
-    new THREE.MeshStandardMaterial({
+  let material = vehicleMaterials.get(snapshot.purpose);
+  if (!material) {
+    material = new THREE.MeshStandardMaterial({
       color: vehicleBodyColors[snapshot.purpose],
       roughness: 0.6,
       metalness: 0.0,
-    })
-  );
+    });
+    vehicleMaterials.set(snapshot.purpose, material);
+  }
+  const mesh = new THREE.Mesh(vehicleGeometry, material);
   mesh.castShadow = true;
   objects.scene.add(mesh);
   vehicleMeshes.set(id, mesh);
 }
 
-// Create a residential house entity and add its mesh to the scene.
-const house = createHouse("house-1", { x: 10, y: 0, z: 10 }, 6, 42);
-const houseMesh = createHouseMesh(house);
-varyHouse(houseMesh, house.seed);
-objects.scene.add(houseMesh);
-
-// Create a restaurant entity and add its mesh to the scene.
-const restaurant = createRestaurant(
-  "restaurant-1",
-  { x: 14, y: 0, z: 0 },
-  20,
-  7
-);
-const restaurantMesh = createRestaurantMesh(restaurant);
-varyRestaurant(restaurantMesh, restaurant.seed);
-objects.scene.add(restaurantMesh);
-
-// Create a grocery store entity and add its mesh to the scene.
-const grocery = createGrocery("grocery-1", { x: 24, y: 0, z: 8 }, 30, 13);
-const groceryMesh = createGroceryMesh(grocery);
-varyGrocery(groceryMesh, grocery.seed);
-objects.scene.add(groceryMesh);
-
-// Create two commercial office entities with different seeds and capacities,
-// on open ground clear of the buildings, the house, and the road corridor.
-// Each mesh is varied by its seed so the two offices look distinct.
-const officeA = createOffice("office-1", { x: 18, y: 0, z: 22 }, 30, 3);
-const officeAMesh = createOfficeMesh(officeA);
-varyOffice(officeAMesh, officeA.seed);
-objects.scene.add(officeAMesh);
-
-const officeB = createOffice("office-2", { x: 24, y: 0, z: -6 }, 45, 777);
-const officeBMesh = createOfficeMesh(officeB);
-varyOffice(officeBMesh, officeB.seed);
-objects.scene.add(officeBMesh);
-
-// Create two factory entities with different seeds and worker capacities,
-// on open ground west of the village, clear of the buildings and the road
-// corridor. Each mesh is varied by its seed so the two factories look
-// distinct. Production logic itself belongs to M3.4; the entities only
-// carry the output data and entry/exit points.
-const factoryA = createFactory(
-  "factory-1",
-  { x: -32, y: 0, z: 30 },
-  15,
-  "electricity",
-  99
-);
-const factoryAMesh = createFactoryMesh(factoryA);
-varyFactory(factoryAMesh, factoryA.seed);
-objects.scene.add(factoryAMesh);
-
-const factoryB = createFactory(
-  "factory-2",
-  { x: -16, y: 0, z: 28 },
-  20,
-  "food",
-  123
-);
-const factoryBMesh = createFactoryMesh(factoryB);
-varyFactory(factoryBMesh, factoryB.seed);
-objects.scene.add(factoryBMesh);
-
-// Create two warehouse entities with different seeds and storage
-// capacities, on open ground west of the village near the factory
-// cluster, clear of the buildings and the road corridor. Each mesh is
-// varied by its seed so the two warehouses look distinct. Inventory
-// replenishment and delivery routes themselves belong to M3.5; the
-// entities only carry the capacity, inventory data, and entry/exit points.
-const warehouseA = createWarehouse(
-  "warehouse-1",
-  { x: -34, y: 0, z: 16 },
-  300,
-  21
-);
-const warehouseAMesh = createWarehouseMesh(warehouseA);
-varyWarehouse(warehouseAMesh, warehouseA.seed);
-objects.scene.add(warehouseAMesh);
-
-const warehouseB = createWarehouse(
-  "warehouse-2",
-  { x: -14, y: 0, z: 6 },
-  500,
-  808
-);
-const warehouseBMesh = createWarehouseMesh(warehouseB);
-varyWarehouse(warehouseBMesh, warehouseB.seed);
-objects.scene.add(warehouseBMesh);
-
-// Create two school entities with different seeds, student capacities,
-// and timetables, on open ground west near the warehouse cluster, clear
-// of the buildings and the road corridor. The schedule is data only;
-// school-day behavior (bells, class occupancy, student logic) belongs to
-// a later milestone. Each mesh is varied by its seed so the two schools
-// look distinct.
-const schoolA = createSchool(
-  "school-1",
-  { x: -28, y: 0, z: 4 },
-  120,
-  [
-    { startHour: 8, endHour: 12, activity: "Morning classes" },
-    { startHour: 12, endHour: 13, activity: "Lunch" },
-    { startHour: 13, endHour: 15, activity: "Afternoon classes" },
-  ],
-  7
-);
-const schoolAMesh = createSchoolMesh(schoolA);
-varySchool(schoolAMesh, schoolA.seed);
-objects.scene.add(schoolAMesh);
-
-const schoolB = createSchool(
-  "school-2",
-  { x: -24, y: 0, z: -8 },
-  80,
-  [{ startHour: 7, endHour: 15, activity: "Classes" }],
-  88
-);
-const schoolBMesh = createSchoolMesh(schoolB);
-varySchool(schoolBMesh, schoolB.seed);
-objects.scene.add(schoolBMesh);
-
-// Create two medical facility entities with different seeds and patient
-// capacities, on open ground west of the village near the school and
-// warehouse clusters, clear of the buildings and the road corridor.
-// Health-system behavior (treatment, patient flow) is excluded; the
-// entities only carry the capacity data and entry/exit points. Each mesh
-// is varied by its seed so the two facilities look distinct.
-const medicalA = createMedical("medical-1", { x: -40, y: 0, z: -8 }, 60, 12);
-const medicalAMesh = createMedicalMesh(medicalA);
-varyMedical(medicalAMesh, medicalA.seed);
-objects.scene.add(medicalAMesh);
-
-const medicalB = createMedical("medical-2", { x: -17, y: 0, z: 17 }, 35, 501);
-const medicalBMesh = createMedicalMesh(medicalB);
-varyMedical(medicalBMesh, medicalB.seed);
-objects.scene.add(medicalBMesh);
-
-// Create two recreational facility entities with different seeds and
-// visitor capacities, on open ground south of the village clear of the
-// buildings and the road corridor. Each mesh is varied by its seed so
-// the two facilities look distinct. Leisure-visit behaviour (who visits,
-// for how long) belongs to a later milestone; the entities only carry the
-// capacity data and entry/exit points.
-const recreationA = createRecreationFacility(
-  "recreation-1",
-  { x: -14, y: 0, z: -24 },
-  120,
-  23
-);
-const recreationAMesh = createRecreationFacilityMesh(recreationA);
-varyRecreationFacility(recreationAMesh, recreationA.seed);
-objects.scene.add(recreationAMesh);
-
-const recreationB = createRecreationFacility(
-  "recreation-2",
-  { x: 16, y: 0, z: -24 },
-  60,
-  451
-);
-const recreationBMesh = createRecreationFacilityMesh(recreationB);
-varyRecreationFacility(recreationBMesh, recreationB.seed);
-objects.scene.add(recreationBMesh);
-
-// Create two waste collection facility entities with different seeds and
-// processing capacities, on open ground west of the village clear of the
-// buildings and the road corridor. Each mesh is varied by its seed so the
-// two facilities look distinct. Collection vehicles and waste-flow
-// behavior belong to M3; the entities only carry the capacity data and
-// entry/exit points.
-const wasteA = createWasteFacility("waste-1", { x: -42, y: 0, z: 40 }, 250, 64);
-const wasteAMesh = createWasteFacilityMesh(wasteA);
-varyWasteFacility(wasteAMesh, wasteA.seed);
-objects.scene.add(wasteAMesh);
-
-const wasteB = createWasteFacility("waste-2", { x: -42, y: 0, z: 4 }, 180, 305);
-const wasteBMesh = createWasteFacilityMesh(wasteB);
-varyWasteFacility(wasteBMesh, wasteB.seed);
-objects.scene.add(wasteBMesh);
-
-// Create two public transport facility entities with different seeds,
-// served routes, and timetables, on open ground west of the road
-// corridor, clear of the building clusters. The route and schedule
-// fields are data only; the full public-transport simulation (vehicles,
-// arrivals, boarding) is excluded. Each mesh is varied by its seed so
-// the two facilities look distinct.
-const transitA = createTransitFacility(
-  "transit-1",
-  { x: -32, y: 0, z: -20 },
-  40,
-  ["12", "34", "78"],
-  [
-    { startHour: 5, endHour: 10, route: "12" },
-    { startHour: 10, endHour: 13, route: "34" },
-    { startHour: 13, endHour: 18, route: "78" },
-    { startHour: 18, endHour: 23, route: "12" },
-  ],
-  77
-);
-const transitAMesh = createTransitFacilityMesh(transitA);
-varyTransitFacility(transitAMesh, transitA.seed);
-objects.scene.add(transitAMesh);
-
-const transitB = createTransitFacility(
-  "transit-2",
-  { x: -18, y: 0, z: 42 },
-  25,
-  ["5", "23"],
-  [
-    { startHour: 6, endHour: 9, route: "5" },
-    { startHour: 9, endHour: 16, route: "23" },
-    { startHour: 16, endHour: 20, route: "5" },
-  ],
-  468
-);
-const transitBMesh = createTransitFacilityMesh(transitB);
-varyTransitFacility(transitBMesh, transitB.seed);
-objects.scene.add(transitBMesh);
-
-// Create two municipal service buildings — a depot and a utility
-// office — with different seeds and service capacities, on open ground
-// east of the village, clear of the building clusters and the road
-// corridor. Each mesh is varied by its seed so the two facilities look
-// distinct. Service logic depth (vehicle dispatch, service-request
-// handling) is excluded; the entities only carry the kind, capacity
-// data, and entry/exit points.
-const municipalDepot = createMunicipalBuilding(
-  "municipal-depot",
-  { x: 32, y: 0, z: 34 },
-  12,
-  "depot",
-  214
-);
-const municipalDepotMesh = createMunicipalBuildingMesh(municipalDepot);
-varyMunicipalBuilding(municipalDepotMesh, municipalDepot.seed);
-objects.scene.add(municipalDepotMesh);
-
-const municipalOffice = createMunicipalBuilding(
-  "municipal-utility-office",
-  { x: 38, y: 0, z: 8 },
-  40,
-  "utility-office",
-  651
-);
-const municipalOfficeMesh = createMunicipalBuildingMesh(municipalOffice);
-varyMunicipalBuilding(municipalOfficeMesh, municipalOffice.seed);
-objects.scene.add(municipalOfficeMesh);
-
 // Create the camera rig with orbit controls.
 const rig = new CameraRig(renderer.domElement);
 
-// Day/night cycle: one in-world day every two real minutes, starting in the
-// afternoon so the first view is daylight and night arrives shortly after.
-const dayNight = new DayNightSystem({ secondsPerDay: 120, startHour: 14 });
+// Day/night cycle locked to the simulation's own day length and start hour,
+// so lit windows and district hours tell the same story.
+const dayNight = new DayNightSystem({
+  secondsPerDay: simulation.secondsPerDay,
+  startHour: simulation.startHour,
+});
 
 // Start the simulation clock.
 clock.resume();
@@ -485,22 +358,17 @@ function animate(): void {
   lastTime = currentTime;
 
   // Advance and apply the day/night cycle (sky, lights, emissives) before
-  // the clock fires ticks: the tick handler reads the current hour from
-  // here for traffic demand, so the hour must not lag behind the tick.
+  // the clock fires ticks: the tick handler reads the simulated hour, and
+  // the visual sky must not lag the simulation it illustrates.
   dayNight.advance(elapsed);
   dayNight.apply(objects.scene, objects.lights);
 
   // Advance the simulation clock by the elapsed time.
   clock.update(elapsed);
 
-  // Update the renderer to reflect the current simulation state.
-  updateRenderer(objects, world);
-
-  // Hide the citizen mesh while they are occupied inside a building.
-  syncOccupancyMeshes(
-    [{ citizen: world.citizen, mesh: objects.citizenMesh }],
-    occupancyTracker
-  );
+  // Sync every citizen mesh: position from sim truth, visibility hidden
+  // while the citizen occupies a building.
+  syncOccupancyMeshes(citizenMeshes, simulation.occupancy);
 
   // Sync vehicle meshes with the fraction of the current tick interval
   // already elapsed, blending each vehicle between its previous and
