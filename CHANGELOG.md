@@ -14,6 +14,33 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   City, the observatories, the observer panels, and the scenarios over one
   continuous simulation — no reload, no state loss; the city carries on from
   exactly where it left off, paused or running.
+- The city can be trusted end to end: a headless integration suite proves the
+  interconnected scenarios hold together — citizens' needs drive real trips,
+  wages and purchases move money and stock exactly once, waste is generated and
+  collected or piled up when service fails, and saved worlds reload identically.
+
+- Citizens visibly walk — facing their direction of travel, leaning into the
+  step with a small distance-driven bob — and settle upright when they stop,
+  while delivery shuttles, waste trucks, and buses turn to face where they
+  drive. Every animation follows simulation state: pausing the sim or standing
+  still freezes it, and reduced-motion settings keep citizens free of cyclic
+  motion.
+
+- Generated buildings show recognisable variety per kind: seeded rooftop
+  plant — AC units, water tanks, antennas, solar arrays, vent domes,
+  exhaust fans, dormers, and a civic cupola — projecting blade signage,
+  flagpoles, floodlights, warning beacons, produce stands, storefront
+  kiosks, and subtle facade tone shifts between neighbours. Streets gain
+  district-aware storytelling props: sandwich boards and planters along
+  commercial frontages, crates and oil drums around industrial yards,
+  flower beds and mailboxes in residential neighbourhoods — so each
+  area reads as its own place.
+
+- The Live City view carries atmospheric depth: haze that follows the sky from
+  warm afternoon light through dusk into a deep-blue night, ambient occlusion
+  settling buildings onto the ground, and gentle post-processing that keeps
+  the miniature-diorama look. On slower machines the effects step down with
+  the adaptive detail level instead of costing frames.
 
 - A demonstration mode at `?view=scenarios` lets anyone discover the living
   city in minutes: eight scenario cards — A Day in the Life, Rush Hour, Lunch
@@ -438,6 +465,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   of manually copying files.
 - `README.md`, `CONTRIBUTING.md` and `AGENTS.md` rewritten to describe the new
   build-based architecture.
+- The Live City management overlays — simulation controls, save/load panel,
+  and the entity inspector — share one polished look: consistent typography
+  and spacing, quieter surfaces that stay out of the city's way, clear hover,
+  focus, and disabled states, and an inspector anchored top-left so selecting
+  something no longer covers the save/load panel.
 
 ### Fixed
 
@@ -446,6 +478,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   roofs, awnings, signage, doors, docks, silos, towers, emblems, canopies,
   vents, and chimneys — are solidly attached to the building volume at
   every seed variation, so buildings read as single cohesive structures.
+
+- Citizens complete their trips: previously some walkers could slide off in
+  a stale direction and wander beyond the edge of the generated city without
+  ever arriving or giving up. Every traveler now stays on the map and either
+  reaches its destination or ends the trip through bounded recovery.
+
+- The leftover "Hello, world!" starter heading no longer renders over the
+  3D city; the live scene and every view open clean, with no development
+  placeholder text across the sky.
 
 ## [0.1.0]
 

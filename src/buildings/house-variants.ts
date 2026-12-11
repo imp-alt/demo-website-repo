@@ -1,6 +1,9 @@
 import * as THREE from "three";
 import { HOUSE_ROOF_HEIGHT } from "./house-geometry.js";
-import { windowMaterial } from "../render/materials.js";
+import { windowMaterial, trunkMaterial } from "../render/materials.js";
+import type { DistrictKind } from "../world/districts/types.js";
+import { stream, removeByPrefix } from "./variants/seeded.js";
+import { createDormer, createFlowerBox } from "./variants/accessories.js";
 
 /** Depth the chimney base sinks into the pyramid roof surface. */
 const CHIMNEY_SINK = 0.2;
@@ -16,6 +19,10 @@ const CHIMNEY_SINK = 0.2;
  * - Optional chimney accessory if the seed's bit 16 is set, seated on
  *   the pyramid roof surface.
  *
+ * A second deterministic stream (see `src/buildings/variants`) adds the
+ * deeper accents: a front-slope dormer, an extra chimney, and window
+ * flower boxes that residential and park neighbourhoods grow more of.
+ *
  * The roof, windows, and door are named children of the walls mesh, and
  * every varied placement is derived from `walls.geometry.parameters` in
  * walls-local coordinates, so nothing detaches when the walls are
@@ -25,8 +32,14 @@ const CHIMNEY_SINK = 0.2;
  *
  * @param mesh - The house group to vary.
  * @param seed - The seed value for deterministic variation.
+ * @param districtKind - The owning district's kind, when known; garden
+ *   accents favour residential and park neighbourhoods.
  */
-export function varyHouse(mesh: THREE.Group, seed: number): THREE.Group {
+export function varyHouse(
+  mesh: THREE.Group,
+  seed: number,
+  districtKind?: DistrictKind
+): THREE.Group {
   const h = hashSeed(seed);
 
   const walls = mesh.getObjectByName("house-walls");
@@ -106,6 +119,52 @@ export function varyHouse(mesh: THREE.Group, seed: number): THREE.Group {
     chimney.castShadow = true;
     chimney.receiveShadow = true;
     walls.add(chimney);
+  }
+
+  // Accent pass: dormer, extra chimney, and flower boxes derive from a
+  // secondary stream so they never collide with the bits above. Remove-
+  // then-rebuild keeps repeated variation stable.
+  const accent = stream(seed, 1);
+  const roofRadius = Math.sqrt(width * width + depth * depth) / 2 + 0.3;
+  const halfBase = roofRadius / Math.SQRT2;
+
+  removeByPrefix(walls, "house-dormer");
+  if ((accent & 1) === 1) {
+    const dormerX = ((accent >>> 1) & 1) === 1 ? width * 0.22 : -width * 0.22;
+    const dormerZ = Math.min(depth * 0.3, halfBase * 0.55);
+    // Front (+Z) slope of the 45°-rotated pyramid: surface height falls
+    // linearly from the apex at the wall top towards the base edge.
+    const surfaceY = height / 2 + HOUSE_ROOF_HEIGHT * (1 - dormerZ / halfBase);
+    const dormer = createDormer("house-dormer");
+    dormer.position.set(dormerX, surfaceY - 0.3, dormerZ);
+    walls.add(dormer);
+  }
+
+  removeByPrefix(walls, "house-chimney-extra");
+  if ((accent & 2) !== 0) {
+    // One chance in two for a second stack, mirrored across the ridge.
+    const extraX = ((accent >>> 3) & 1) === 1 ? width * 0.3 : -width * 0.3;
+    const surfaceY =
+      height / 2 + HOUSE_ROOF_HEIGHT * (1 - Math.abs(extraX) / halfBase);
+    const extra = new THREE.Mesh(
+      new THREE.BoxGeometry(0.4, 1.2, 0.4),
+      trunkMaterial
+    );
+    extra.name = "house-chimney-extra";
+    extra.position.set(extraX, surfaceY - CHIMNEY_SINK + 0.6, 0);
+    walls.add(extra);
+  }
+
+  // Window flower boxes flank the door on the front face; lush districts
+  // (residential, park) grow them twice as often.
+  removeByPrefix(walls, "house-flowerbox");
+  const lush = districtKind === "residential" || districtKind === "park";
+  if ((accent >>> 4) % 3 < (lush ? 2 : 1)) {
+    for (const [i, side] of [-1, 1].entries()) {
+      const box = createFlowerBox(`house-flowerbox-${i}`);
+      box.position.set(side * width * 0.25, -0.68, depth / 2 + 0.16);
+      walls.add(box);
+    }
   }
 
   return mesh;

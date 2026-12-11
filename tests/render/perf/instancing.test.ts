@@ -55,6 +55,37 @@ describe("InstancedEntityBatch", () => {
     expect(batch.mesh.instanceMatrix.version).toBeGreaterThan(versionBefore);
   });
 
+  it("leans a placed entity forward when rotationX is given", () => {
+    const batch = makeBatch();
+    batch.add("leaner");
+    batch.place(
+      "leaner",
+      { x: 0, y: 0, z: 0 },
+      { rotationX: Math.PI / 4, rotationY: Math.PI / 2 }
+    );
+
+    // Local-X lean composed with the Y heading, in the batch's XYZ euler
+    // order — the same composition Object3D.updateMatrix produces.
+    const expected = new THREE.Matrix4().compose(
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Quaternion().setFromEuler(
+        new THREE.Euler(Math.PI / 4, Math.PI / 2, 0, "XYZ")
+      ),
+      new THREE.Vector3(1, 1, 1)
+    );
+    // Instance matrices live in a float32 buffer, so compare above its
+    // representation noise rather than bit-exactly.
+    let maxDiff = 0;
+    const actual = batch.getMatrix("leaner")!;
+    for (let i = 0; i < 16; i++) {
+      maxDiff = Math.max(
+        maxDiff,
+        Math.abs(actual.elements[i] - expected.elements[i])
+      );
+    }
+    expect(maxDiff).toBeLessThan(1e-5);
+  });
+
   it("keeps a fresh slot hidden until its transform is placed", () => {
     const batch = makeBatch();
     batch.add("fresh");

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { createScene } from "../../render/scene.js";
 import { DayNightSystem } from "../../render/daynight/daynight.js";
 import { CameraSuite } from "../../render/cameras/index.js";
+import { AtmosphereSystem } from "../../render/atmosphere/index.js";
 import type { LiveWorld } from "../../sim/live-world.js";
 import { ActivityHistoryTracker } from "../../sim/history/index.js";
 import { RenderStateGate } from "../../render/adaptive/index.js";
@@ -43,6 +44,8 @@ import {
   type OverlayEntity,
 } from "../../render/overlays/index.js";
 import { roadSegmentKey } from "../../sim/traffic/index.js";
+import { headingYaw } from "../../render/animation/index.js";
+import type { Position } from "../../core/types/index.js";
 import { buildSceneContent, VEHICLE_MESH_Y_OFFSET } from "./scene-content.js";
 
 // The ground spans the generated city plus a margin beyond the outer ring.
@@ -180,6 +183,17 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
   rig.setVehiclePositionProvider((id) =>
     world.vehicleSystem.renderPosition(id, renderInterpAlpha)
   );
+
+  // Atmospheric depth for the diorama look: distance fog synced to the
+  // day/night sky each frame, plus ambient occlusion through one subtle post
+  // chain. The chain exists only while the frame budget holds full detail;
+  // reduced and minimal levels draw plain so slow hardware never pays for
+  // post-processing.
+  const atmosphere = new AtmosphereSystem({
+    renderer,
+    scene: objects.scene,
+    camera: rig.camera,
+  });
 
   // Day/night cycle: one in-world day every two real minutes, starting in the
   // afternoon so the first view is daylight and night arrives shortly after.
@@ -589,6 +603,8 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
   }
 
   window.addEventListener("resize", handleResize);
+    atmosphere.resize();
+  });
 
   // Collapses bursts of simulation ticks into one render pass: when catch-up
   // ticks pile up between frames, only the final state is synced and drawn —
@@ -601,6 +617,35 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
 
   // Animation loop: update simulation and render. The pending frame handle
   // lets destroy() cancel the schedule between frames.
+  // Reduced motion suppresses the cyclic gait poses (lean and bob); citizens
+  // and vehicles keep following simulated positions exactly, they just never
+  // cycle. Mirrors the static-equivalent contract the other views follow.
+  const animatePoses = !window.matchMedia("(prefers-reduced-motion: reduce)")
+    .matches;
+
+  // Last interpolated sample per vehicle/bus id: heading is derived from two
+  // consecutive rendered frames, so it tracks the same motion the eye sees —
+  // including congestion slowdowns — instead of snapping to sim-tick steps.
+  const headingSamples = new Map<string, Position>();
+
+  /** Turns a mesh toward its latest displacement; holds facing when still. */
+  function faceTowardsLastSample(
+    id: string,
+    mesh: THREE.Mesh,
+    position: Position
+  ): void {
+    const previous = headingSamples.get(id);
+    headingSamples.set(id, position);
+    if (previous === undefined) {
+      return;
+    }
+    const yaw = headingYaw(previous, position);
+    if (yaw !== null) {
+      mesh.rotation.y = yaw;
+    }
+  }
+
+  // Animation loop: update simulation and render.
   let lastTime = performance.now();
   let frameHandle: number | null = null;
 
@@ -617,13 +662,17 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
     // current hour from here for traffic demand, so the hour must not lag
     // behind the tick. Paused or sped-up time is decided inside the controls.
     const ticksFired = controls.advance(elapsed);
-    dayNight.apply(objects.scene, objects.lights);
+    const dayNightState = dayNight.apply(objects.scene, objects.lights);
+    // Fog reads the same instant the sky was written from, so horizon and
+    // background can never drift apart within a frame.
+    atmosphere.apply(dayNightState);
 
     // Apply the governor's adaptive level: refresh decision cadence when the
     // level changed, then draw the crowd at that level's detail.
     const level = frameBudget.level;
     if (level !== appliedLevel) {
       appliedLevel = level;
+      atmosphere.setAdaptiveLevel(level);
       world.populationSim.setDecisionInterval(
         DECISION_INTERVAL_BY_LEVEL[level]
       );
@@ -638,7 +687,7 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
       frameGate.recordTicks(ticksFired) ||
       !cameraPosition.equals(lastCrowdCamera);
     if (crowdNeedsRefresh) {
-      crowd.update(rig.camera, appliedLevel);
+      crowd.update(rig.camera, appliedLevel, { animatePoses });
       frameGate.markRendered();
       lastCrowdCamera.copy(cameraPosition);
     }
@@ -663,6 +712,7 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
         position.y + VEHICLE_MESH_Y_OFFSET,
         position.z
       );
+      faceTowardsLastSample(id, mesh, position);
     }
 
     // Sync transit bus meshes the same way, from the transit system's
@@ -677,6 +727,7 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
         position.y + VEHICLE_MESH_Y_OFFSET,
         position.z
       );
+      faceTowardsLastSample(id, mesh, position);
     }
 
     // Advance the camera suite: mode transitions, orbit damping, and any
@@ -686,8 +737,9 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
     // Keep the selection ring anchored to the tracked entity's live position.
     selectionHighlight.sync();
 
-    // Render the scene using the rig's camera.
-    renderer.render(objects.scene, rig.camera);
+    // Render the scene using the rig's camera, through the atmosphere's
+    // post chain at full detail and plain otherwise.
+    atmosphere.render();
 
     // Feed the observed frame pacing back into the governor and refresh the
     // opt-in readout twice a second.

@@ -55,10 +55,13 @@ export function buildSceneContent(
   buildVegetation(scene, roadLayout, VEGETATION_SEED);
 
   // Every generated placement becomes its typed building entity mesh; seeds
-  // derive from placement ids, so one city always looks the same.
+  // derive from placement ids, so one city always looks the same. Districts
+  // travel alongside the placements so variation and environmental props can
+  // read each neighbourhood's kind.
   const buildingsGroup = addGeneratedBuildings(
     scene,
-    world.scaleWorld.city.buildings
+    world.scaleWorld.city.buildings,
+    world.scaleWorld.city.districts
   );
 
   // One box geometry and one material per vehicle purpose, shared by every
@@ -90,6 +93,22 @@ export function buildSceneContent(
   );
 
   const vehicleMeshes = new Map<string, THREE.Mesh>();
+
+  // A small cab/windshield marker flush with each body's front face: the box
+  // bodies are otherwise symmetric, so without it the heading a vehicle faces
+  // would be invisible. Local +Z is the facing axis the heading helper writes.
+  const cabMarkerGeometry = new THREE.BoxGeometry(1.4, 0.5, 0.6);
+  const cabMarkerMaterial = new THREE.MeshStandardMaterial({
+    color: ACCENT_WINDOW,
+    roughness: 0.3,
+    metalness: 0.1,
+  });
+  const addCabMarker = (mesh: THREE.Mesh): void => {
+    const cab = new THREE.Mesh(cabMarkerGeometry, cabMarkerMaterial);
+    cab.position.set(0, 0.45, 1.3);
+    mesh.add(cab);
+  };
+
   for (const id of world.vehicleSystem.listVehicleIds()) {
     const snapshot = world.vehicleSystem.vehicleOf(id);
     if (!snapshot) {
@@ -100,6 +119,7 @@ export function buildSceneContent(
       vehicleBodyMaterials.get(snapshot.purpose)!
     );
     mesh.castShadow = true;
+    addCabMarker(mesh);
     scene.add(mesh);
     vehicleMeshes.set(id, mesh);
   }
@@ -113,6 +133,7 @@ export function buildSceneContent(
       vehicleBodyMaterials.get("transit")!
     );
     mesh.castShadow = true;
+    addCabMarker(mesh);
     scene.add(mesh);
     busMeshes.set(id, mesh);
   }

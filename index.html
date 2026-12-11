@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Hello, world! | demo-website-repo</title>
+    <title>Demo website | demo-website-repo</title>
     <link
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='26' x='16' text-anchor='middle' font-size='26'%3E%F0%9F%8C%8D%3C/text%3E%3C/svg%3E"
@@ -13,7 +13,6 @@
         color-scheme: light;
         --bg: #f7f8fa;
         --fg: #1b1f24;
-        --muted: #4a5158;
       }
 
       *,
@@ -38,42 +37,9 @@
           "Apple Color Emoji", "Segoe UI Emoji";
         line-height: 1.55;
       }
-
-      main {
-        position: absolute;
-        top: 0;
-        left: 0;
-        width: 100%;
-        padding: clamp(1.5rem, 5vw, 4rem);
-        text-align: center;
-        z-index: 1;
-        pointer-events: none;
-      }
-
-      h1 {
-        font-size: clamp(2.25rem, 8vw, 4.5rem);
-        line-height: 1.1;
-        font-weight: 700;
-        letter-spacing: -0.02em;
-        margin: 0 0 0.6rem;
-      }
-
-      p {
-        font-size: clamp(1rem, 2.5vw, 1.25rem);
-        color: var(--muted);
-        margin: 0 auto;
-        max-width: 34rem;
-      }
     </style>
   </head>
   <body>
-    <main>
-      <h1>Hello, world!</h1>
-      <p>
-        This is the first page of the demo website &mdash; TypeScript, Vite, and
-        Three.js.
-      </p>
-    </main>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -39,6 +39,12 @@ jobs:
       - name: Tests
         run: npm test
 
+      - name: Install Chromium for E2E
+        run: npx playwright install --with-deps chromium
+
+      - name: E2E tests
+        run: npm run test:e2e
+
   pages:
     name: Deploy GitHub Pages
     needs: ci

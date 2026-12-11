@@ -1,6 +1,11 @@
 import * as THREE from "three";
-import { createMedicalEmblem } from "./medical-geometry.js";
+import {
+  ROOF_SLAB_THICKNESS,
+  createMedicalEmblem,
+} from "./medical-geometry.js";
 import { ACCENT_MEDICAL } from "../render/palette.js";
+import { stream, removeByPrefix } from "./variants/seeded.js";
+import { createAcUnit } from "./variants/accessories.js";
 
 /**
  * Deterministically varies a medical facility mesh based on a seed.
@@ -12,6 +17,11 @@ import { ACCENT_MEDICAL } from "../render/palette.js";
  *   on the north facade.
  * - Emblem color: hue shift within the red range, with the shared
  *   medical material cloned before recoloring.
+ *
+ * A secondary stream (see `src/buildings/variants`) seats one or two
+ * rooftop mechanical units on the north half of the flat roof — clear of
+ * the cross emblem — and shifts the facade tone slightly between
+ * neighbouring facilities.
  *
  * The function mutates the group in place and returns it for chaining.
  * The entity's `dimensions` describe the base mesh; after variation
@@ -75,6 +85,46 @@ export function varyMedical(mesh: THREE.Group, seed: number): THREE.Group {
         part.material = varied;
       }
     }
+  }
+
+  // Accent pass: rooftop mechanicals and a subtle facade tone derive from
+  // a secondary stream. Remove-then-rebuild keeps repeated variation stable.
+  const accent = stream(seed, 9);
+  removeByPrefix(body, "medical-clutter");
+
+  const bodyMaterial = body.material;
+  if (
+    bodyMaterial instanceof THREE.MeshStandardMaterial &&
+    body.userData["medical-toned"] !== true
+  ) {
+    // Tone shift of a few percent lightness; the userData flag keeps a
+    // second variation pass from compounding the shift.
+    const varied = bodyMaterial.clone();
+    const hsl = { h: 0, s: 0, l: 0 };
+    varied.color.getHSL(hsl);
+    varied.color.setHSL(
+      hsl.h,
+      hsl.s,
+      Math.min(1, Math.max(0, hsl.l + (((accent >>> 16) % 7) - 3) * 0.012))
+    );
+    body.material = varied;
+    body.userData["medical-toned"] = true;
+  }
+
+  const {
+    width: medWidth,
+    depth: medDepth,
+    height: medHeight,
+  } = body.geometry.parameters;
+  const unitCount = 1 + ((accent >>> 2) % 2);
+  for (let i = 0; i < unitCount; i++) {
+    const unit = createAcUnit(`medical-clutter-ac-${i}`);
+    unit.position.set(
+      (i === 0 ? -1 : 1) * medWidth * 0.2,
+      medHeight / 2 + ROOF_SLAB_THICKNESS,
+      -medDepth * 0.22
+    );
+    body.add(unit);
   }
 
   return mesh;

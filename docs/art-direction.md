@@ -58,13 +58,32 @@ The scene uses:
 - A **directional light** (warm white, stronger intensity) positioned above and
   to the side to cast soft shadows and highlight geometry edges.
 
-This two-light setup is sufficient for the low-poly aesthetic without requiring
-post-processing or atmospheric effects.
+This two-light setup carries the low-poly aesthetic; atmosphere supplies the
+depth cues on top of it (see below).
+
+## Atmospheric Effects
+
+`src/render/atmosphere` owns the diorama's depth effects, kept subtle so they
+enhance the miniature-model look without hiding geometry:
+
+- **Distance fog** whose colour tracks the day/night sky every frame — a
+  bounded blend toward a warm cream haze by day and a deep blue haze at night
+  — with density held inside fixed bounds so the city never disappears.
+- **Ambient occlusion** through one post-processing pass at a low blend
+  intensity: contact shading in corners and under eaves, never dark enough to
+  obscure buildings.
+- **One subtle post chain** (scene render → AO → output) built from three's
+  bundled passes; the chain ends in an output pass so colours match the
+  direct-render path exactly.
+
+Bounds: post-processing runs only while the adaptive frame budget holds full
+detail; reduced and minimal levels draw plain with fog only, so slow hardware
+degrades the effect set rather than the framerate. Bloom and depth of field
+remain out of scope.
 
 ## Out of Scope for This Card
 
 - Individual building designs (M1.7–M1.18).
 - Street furniture and vegetation assets (M1.19).
 - Day/night cycle or time-of-day lighting changes.
-- Atmospheric effects (fog, bloom, depth of field).
 - Simulation logic changes.

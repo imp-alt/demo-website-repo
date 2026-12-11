@@ -51,9 +51,12 @@ export function updateCitizenMovement(
 
   let state = movementStates.get(citizen);
 
-  // Initialize movement state if not present or if a target is specified
-  // and differs from the current route's end.
-  if (!state) {
+  // Initialize movement state if not present, or if the caller specifies a
+  // target that differs from the cached route's end: a stale route would walk
+  // the citizen toward a destination it has already changed.
+  const cachedEnd =
+    state !== undefined ? state.path[state.path.length - 1] : undefined;
+  if (!state || (targetNodeId !== undefined && targetNodeId !== cachedEnd)) {
     state = initMovementState(citizen, graph, targetNodeId, speed);
     if (!state) return; // No path found — citizen stays put.
     movementStates.set(citizen, state);
@@ -91,8 +94,14 @@ export function updateCitizenMovement(
       continue;
     }
 
-    // Distance from citizen's current position to the next node.
-    const distToNext = distance(mutableCitizen.position, nextNode.position);
+    // Distance from citizen's current position to the next node. Movement
+    // aims at the node itself, not along the stored edge direction: a citizen
+    // whose position is off the path line (spawn spot, teleport) must still
+    // converge onto the next node instead of sliding parallel forever.
+    const dx = nextNode.position.x - mutableCitizen.position.x;
+    const dy = nextNode.position.y - mutableCitizen.position.y;
+    const dz = nextNode.position.z - mutableCitizen.position.z;
+    const distToNext = Math.sqrt(dx * dx + dy * dy + dz * dz);
 
     if (distToNext <= moveBudget) {
       // Reach or pass the next node: snap to it, advance segment.
@@ -101,16 +110,13 @@ export function updateCitizenMovement(
       state.progress = 0;
       moveBudget -= distToNext;
     } else {
-      // Move toward the next node by moveBudget distance.
-      const dir = {
-        x: (nextNode.position.x - currentNode.position.x) / segDist,
-        y: (nextNode.position.y - currentNode.position.y) / segDist,
-        z: (nextNode.position.z - currentNode.position.z) / segDist,
-      };
+      // Move toward the next node by moveBudget distance; each tick shrinks
+      // the remaining distance by exactly the budget, so the segment always
+      // completes and the path end is always reached.
       mutableCitizen.position = {
-        x: mutableCitizen.position.x + dir.x * moveBudget,
-        y: mutableCitizen.position.y + dir.y * moveBudget,
-        z: mutableCitizen.position.z + dir.z * moveBudget,
+        x: mutableCitizen.position.x + (dx / distToNext) * moveBudget,
+        y: mutableCitizen.position.y + (dy / distToNext) * moveBudget,
+        z: mutableCitizen.position.z + (dz / distToNext) * moveBudget,
       };
       state.progress += moveBudget;
       moveBudget = 0;

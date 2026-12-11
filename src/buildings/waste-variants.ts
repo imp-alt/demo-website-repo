@@ -1,6 +1,12 @@
 import * as THREE from "three";
-import { createWasteStack, createWasteBunker } from "./waste-geometry.js";
+import {
+  STACK_HEIGHT,
+  createWasteStack,
+  createWasteBunker,
+} from "./waste-geometry.js";
 import { ACCENT_SIGN } from "../render/palette.js";
+import { stream, removeByPrefix } from "./variants/seeded.js";
+import { createBeacon } from "./variants/accessories.js";
 
 /**
  * Deterministically varies a waste facility mesh based on a seed.
@@ -13,6 +19,10 @@ import { ACCENT_SIGN } from "../render/palette.js";
  * - Storage bunker count (0–2) flanking the hall, rebuilt from the seed.
  * - Signage: hue shift within the warm range, or removal when the seed's
  *   sign bit selects absence.
+ *
+ * A secondary stream (see `src/buildings/variants`) sometimes caps the
+ * lead vent stack with a glowing warning beacon, the working-facility
+ * marker read from across the neighbourhood.
  *
  * The function mutates the group in place and returns it for chaining.
  * The facility entity's `dimensions` describe the base mesh; after
@@ -105,6 +115,20 @@ export function varyWasteFacility(
       const hueShift = ((h >>> 26) % 8) / 100; // 0.00 to 0.07
       varied.color.setHSL((baseHue + hueShift) % 1.0, 0.85, 0.6);
       sign.material = varied;
+    }
+  }
+
+  // Accent pass: a warning beacon on the lead stack derives from a
+  // secondary stream. Remove-then-rebuild keeps repeated variation stable.
+  const accent = stream(seed, 11);
+  removeByPrefix(body, "waste-beacon");
+  if ((accent & 1) === 1) {
+    const leadStack = body.getObjectByName("waste-stack-0");
+    if (leadStack instanceof THREE.Mesh) {
+      const beacon = createBeacon("waste-beacon-0");
+      // Stack-local coordinates: the cylinder is centred on its origin.
+      beacon.position.set(0, STACK_HEIGHT / 2 + 0.11, 0);
+      leadStack.add(beacon);
     }
   }
 

@@ -4,6 +4,13 @@ import {
   ROOF_SLAB_THICKNESS,
   createWindowGrid,
 } from "./office-geometry.js";
+import { stream, removeByPrefix } from "./variants/seeded.js";
+import {
+  createAcUnit,
+  createAntenna,
+  createSolarArray,
+  createWaterTank,
+} from "./variants/accessories.js";
 
 /**
  * Deterministically varies an office mesh based on a seed.
@@ -13,6 +20,11 @@ import {
  * - Window columns per face (2–5), changing the window pattern.
  * - Signage: hue shift within the warm sign range, or removal when the
  *   seed's sign bit is set to absent.
+ *
+ * A secondary stream (see `src/buildings/variants`) dresses the flat roof
+ * with mechanical units and, per the seed, a water tank, a mast antenna,
+ * or solar arrays, and shifts the facade tone slightly so neighbouring
+ * offices never read as identical cream slabs.
  *
  * The function mutates the group in place and returns it for chaining.
  * The office entity's `dimensions` describe the base mesh; after variation
@@ -75,6 +87,73 @@ export function varyOffice(mesh: THREE.Group, seed: number): THREE.Group {
       const hueShift = ((h >>> 20) % 10) / 100; // 0.00 to 0.09
       sign.material = sign.material.clone();
       sign.material.color.setHSL((baseHue + hueShift) % 1.0, 0.85, 0.6);
+    }
+  }
+
+  // Accent pass: rooftop plant and a subtle facade tone derive from a
+  // secondary stream. Remove-then-rebuild keeps repeated variation stable.
+  const accent = stream(seed, 5);
+  removeByPrefix(mesh, "office-clutter");
+
+  const bodyMaterial = body.material;
+  if (
+    bodyMaterial instanceof THREE.MeshStandardMaterial &&
+    body.userData["office-toned"] !== true
+  ) {
+    // Tone shift of a few percent lightness: neighbours differ without
+    // leaving the warm cream palette band. The userData flag keeps a
+    // second variation pass from compounding the shift.
+    const varied = bodyMaterial.clone();
+    const hsl = { h: 0, s: 0, l: 0 };
+    varied.color.getHSL(hsl);
+    varied.color.setHSL(
+      hsl.h,
+      hsl.s,
+      Math.min(1, Math.max(0, hsl.l + (((accent >>> 16) % 7) - 3) * 0.012))
+    );
+    body.material = varied;
+    body.userData["office-toned"] = true;
+  }
+
+  const roofNode = mesh.getObjectByName("office-roof");
+  if (roofNode) {
+    // Roof-local coordinates: the slab is centred on its mesh origin, so
+    // its top face sits half a thickness up.
+    const roofTopY = ROOF_SLAB_THICKNESS / 2;
+    const slots: Array<[number, number]> = [
+      [-width * 0.28, -depth * 0.2],
+      [width * 0.24, -depth * 0.12],
+      [-width * 0.05, depth * 0.22],
+      [width * 0.3, depth * 0.2],
+    ];
+
+    const unitCount = 1 + ((accent >>> 2) % 2);
+    for (let i = 0; i < unitCount; i++) {
+      const [x, z] = slots[i];
+      const unit = createAcUnit(`office-clutter-ac-${i}`);
+      unit.position.set(x, roofTopY, z);
+      roofNode.add(unit);
+    }
+
+    if ((accent >>> 4) & 1) {
+      const tank = createWaterTank("office-clutter-tank");
+      tank.position.set(slots[2][0] * 0.6, roofTopY, -depth * 0.24);
+      roofNode.add(tank);
+    }
+    if ((accent >>> 5) & 1) {
+      const antenna = createAntenna("office-clutter-antenna");
+      antenna.position.set(width * 0.34, roofTopY, -depth * 0.3);
+      roofNode.add(antenna);
+    }
+    const panelCount = (accent >>> 6) & 1 ? 2 : 0;
+    for (let i = 0; i < panelCount; i++) {
+      const array = createSolarArray(`office-clutter-solar-${i}`);
+      array.position.set(
+        -width * 0.24 + i * width * 0.34,
+        roofTopY,
+        depth * 0.16
+      );
+      roofNode.add(array);
     }
   }
 

@@ -4,6 +4,13 @@ import {
   parsePopulationInput,
   parseSeedInput,
 } from "./save-load.js";
+import {
+  BUTTON_CLASS,
+  FIELD_CLASS,
+  QUIET_LABEL_STYLE,
+  installUiStateStyles,
+  surfaceStyle,
+} from "../theme.js";
 
 /** The result an action reports back to the panel for its status readout. */
 export interface PanelOutcome {
@@ -33,7 +40,8 @@ export interface PersistencePanelOptions {
   readonly population: number;
 }
 
-const PANEL_STYLE = [
+/** Placement and layout of the panel; its surface comes from the theme. */
+const PANEL_LAYOUT = [
   "position:fixed",
   "top:12px",
   "right:12px",
@@ -42,39 +50,14 @@ const PANEL_STYLE = [
   "flex-direction:column",
   "gap:8px",
   "max-width:min(320px, calc(100vw - 24px))",
-  "padding:8px 12px",
-  "border-radius:10px",
-  "background:rgba(12,16,24,0.72)",
-  "color:#ffffff",
-  "font:13px/1.4 system-ui,sans-serif",
-  "box-shadow:0 2px 10px rgba(0,0,0,0.35)",
+  "padding:10px 12px",
 ].join(";");
 
 const ROW_STYLE = [
   "display:flex",
   "align-items:center",
-  "gap:6px",
+  "gap:4px 10px",
   "flex-wrap:wrap",
-].join(";");
-
-const CONTROL_STYLE = [
-  "font:inherit",
-  "color:inherit",
-  "background:rgba(255,255,255,0.12)",
-  "border:1px solid rgba(255,255,255,0.3)",
-  "border-radius:6px",
-  "padding:4px 10px",
-  "cursor:pointer",
-].join(";");
-
-const INPUT_STYLE = [
-  "font:inherit",
-  "color:inherit",
-  "background:rgba(255,255,255,0.12)",
-  "border:1px solid rgba(255,255,255,0.3)",
-  "border-radius:6px",
-  "padding:4px 6px",
-  "width:7ch",
 ].join(";");
 
 /**
@@ -90,8 +73,9 @@ export function createPersistencePanel(
   actions: PersistenceActions,
   options: PersistencePanelOptions
 ): HTMLDivElement {
+  installUiStateStyles();
   const panel = document.createElement("div");
-  panel.style.cssText = PANEL_STYLE;
+  panel.style.cssText = `${PANEL_LAYOUT};${surfaceStyle()}`;
   panel.setAttribute("role", "group");
   panel.setAttribute("aria-label", "World persistence");
 
@@ -102,19 +86,20 @@ export function createPersistencePanel(
   // --- Status -------------------------------------------------------------------
   const status = document.createElement("span");
   status.setAttribute("aria-live", "polite");
-  status.style.cssText = "min-height:1.4em";
+  status.style.cssText =
+    "min-height:1.4em;font-size:12px;overflow-wrap:anywhere";
 
   // --- Save / Load / Reset ---------------------------------------------------
   const saveButton = document.createElement("button");
   saveButton.type = "button";
   saveButton.textContent = "Save";
-  saveButton.style.cssText = CONTROL_STYLE;
+  saveButton.className = BUTTON_CLASS;
   saveButton.addEventListener("click", () => setStatus(actions.save().message));
 
   const loadButton = document.createElement("button");
   loadButton.type = "button";
   loadButton.textContent = "Load";
-  loadButton.style.cssText = CONTROL_STYLE;
+  loadButton.className = BUTTON_CLASS;
   loadButton.addEventListener("click", () => {
     const outcome = actions.load();
     if (!outcome.ok) {
@@ -125,7 +110,7 @@ export function createPersistencePanel(
   const resetButton = document.createElement("button");
   resetButton.type = "button";
   resetButton.textContent = "Reset";
-  resetButton.style.cssText = CONTROL_STYLE;
+  resetButton.className = BUTTON_CLASS;
   resetButton.addEventListener("click", () => {
     setStatus(actions.reset().message);
   });
@@ -138,6 +123,7 @@ export function createPersistencePanel(
   const populationLabel = document.createElement("label");
   populationLabel.textContent = "Population";
   populationLabel.setAttribute("for", "world-population-input");
+  populationLabel.style.cssText = QUIET_LABEL_STYLE;
   const populationInput = document.createElement("input");
   populationInput.type = "number";
   populationInput.id = "world-population-input";
@@ -145,23 +131,26 @@ export function createPersistencePanel(
   populationInput.max = String(MAX_POPULATION);
   populationInput.step = "1";
   populationInput.value = String(options.population);
-  populationInput.style.cssText = INPUT_STYLE;
+  populationInput.className = FIELD_CLASS;
+  populationInput.style.width = "8ch";
 
   const seedLabel = document.createElement("label");
   seedLabel.textContent = "Seed";
   seedLabel.setAttribute("for", "world-seed-input");
+  seedLabel.style.cssText = QUIET_LABEL_STYLE;
   const seedInput = document.createElement("input");
   seedInput.type = "number";
   seedInput.id = "world-seed-input";
   seedInput.min = "1";
   seedInput.step = "1";
   seedInput.value = String(options.seed);
-  seedInput.style.cssText = INPUT_STYLE;
+  seedInput.className = FIELD_CLASS;
+  seedInput.style.width = "8ch";
 
   const worldButton = document.createElement("button");
   worldButton.type = "button";
   worldButton.textContent = "New World";
-  worldButton.style.cssText = CONTROL_STYLE;
+  worldButton.className = BUTTON_CLASS;
   worldButton.addEventListener("click", () => {
     const population = parsePopulationInput(populationInput.value);
     if (!population.ok) {

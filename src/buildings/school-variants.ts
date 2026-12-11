@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { createTowerCap } from "./school-geometry.js";
 import { ACCENT_SIGN } from "../render/palette.js";
+import { stream, removeByPrefix } from "./variants/seeded.js";
+import { BANNER_COLORS, createFlagpole } from "./variants/accessories.js";
 
 /**
  * Deterministically varies a school mesh based on a seed.
@@ -11,6 +13,10 @@ import { ACCENT_SIGN } from "../render/palette.js";
  * - Tower cap style: pyramid or flat cornice.
  * - Signage: hue shift within the warm range, with the shared sign
  *   material cloned before recoloring.
+ *
+ * A secondary stream (see `src/buildings/variants`) sometimes raises a
+ * flagpole by the south-east corner, its banner colour seeded like the
+ * rest of the scene.
  *
  * The function mutates the group in place and returns it for chaining.
  * The school entity's `dimensions` describe the base mesh; after
@@ -66,6 +72,25 @@ export function varySchool(mesh: THREE.Group, seed: number): THREE.Group {
     const hueShift = ((h >>> 20) % 10) / 100; // 0.00 to 0.09
     varied.color.setHSL((baseHue + hueShift) % 1.0, 0.85, 0.6);
     sign.material = varied;
+  }
+
+  // Accent pass: a corner flagpole derives from a secondary stream.
+  // Remove-then-rebuild keeps repeated variation stable.
+  const accent = stream(seed, 8);
+  removeByPrefix(mesh, "school-flag");
+  if ((accent & 1) === 1) {
+    const { width, depth } = body.geometry.parameters;
+    const pole = createFlagpole(
+      "school-flag",
+      BANNER_COLORS[(accent >>> 4) % BANNER_COLORS.length]
+    );
+    // Group-local coordinates: ground level beside the scaled footprint.
+    pole.position.set(
+      (width * scaleX) / 2 + 1.1,
+      0,
+      (depth * scaleZ) / 2 - 0.4
+    );
+    mesh.add(pole);
   }
 
   return mesh;
