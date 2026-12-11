@@ -1,8 +1,9 @@
 # Documentation
 
-| Document                                       | Owner                                                              |
-| ---------------------------------------------- | ------------------------------------------------------------------ |
-| [art-direction.md](art-direction.md)           | Art direction, palette, and "no gray cubes" rule                   |
-| [nav-graph-format.md](nav-graph-format.md)     | Navigation graph data format and building entry/exit conventions   |
-| [persistence-format.md](persistence-format.md) | Persistence format, versioning, localStorage, and URL state        |
-| [renderer-contract.md](renderer-contract.md)   | Sim→render data flow, update frequency, and consistency guarantees |
+| Document                                                             | Owner                                                                                                    |
+| -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| [art-direction.md](art-direction.md)                                 | Art direction, palette, and "no gray cubes" rule                                                         |
+| [nav-graph-format.md](nav-graph-format.md)                           | Navigation graph data format and building entry/exit conventions                                         |
+| [persistence-format.md](persistence-format.md)                       | Persistence format, versioning, localStorage, and URL state                                              |
+| [renderer-contract.md](renderer-contract.md)                         | Sim→render data flow, update frequency, and consistency guarantees                                       |
+| [audits/m4-8-scale-measurement.md](audits/m4-8-scale-measurement.md) | Dated record of M4.8 scale measurements (tick cost at 500/1,000 citizens; FPS not measurable headlessly) |

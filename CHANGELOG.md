@@ -16,6 +16,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   for several steps to land between frames, only the final state is shown and
   the intermediate ones are skipped.
 
+- The demo city now grows to about 1,000 simulated inhabitants across a few
+  hundred generated buildings: residents walk real routes between home,
+  work, and nearby errands, detail scales down automatically when frames run
+  long so the view stays interactive, and `?perf=1` reveals a live FPS and
+  detail-level readout.
+
 - Repeated world entities share one geometry and material instead of each
   allocating their own, and the simulation ships an optimisation toolkit —
   instanced entity batches with slot pooling, frustum culling, distance-based

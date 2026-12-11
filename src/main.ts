@@ -1,149 +1,113 @@
 import * as THREE from "three";
-import { CitySimulation } from "./sim/city/index.js";
-import { AdaptiveUpdatePolicy } from "./sim/adaptive/index.js";
-import { RenderStateGate } from "./render/adaptive/index.js";
-import { FixedTickClock, makeTickRate } from "./sim/clock/index.js";
+import { createScene } from "./render/scene.js";
+import { DayNightSystem } from "./render/daynight/daynight.js";
+import { CameraRig } from "./render/camera.js";
+import { CitizenCrowdRenderer } from "./render/crowd.js";
+import { FixedTickClock } from "./sim/clock/index.js";
+import { makeTickRate } from "./sim/clock/index.js";
+import {
+  createScaleCityWorld,
+  PopulationSim,
+  DEFAULT_SCALE_SEED,
+  DEFAULT_SCALE_POPULATION,
+} from "./sim/population.js";
+import { addGeneratedBuildings } from "./buildings/placement-meshes.js";
+import { buildRoadNetwork } from "./world/roads.js";
+import { graphToRoadLayout } from "./nav/roads.js";
+import { buildStreetFurniture } from "./world/furniture/furniture.js";
+import { buildVegetation } from "./world/vegetation/vegetation.js";
 import { VehicleSystem } from "./sim/vehicles/index.js";
 import type { VehiclePurpose } from "./sim/vehicles/index.js";
 import { TrafficSystem } from "./sim/traffic/index.js";
 import { TransitSystem } from "./sim/transit/index.js";
-import { createScene } from "./render/scene.js";
-import { DayNightSystem } from "./render/daynight/daynight.js";
-import { CameraRig } from "./render/camera.js";
-import { createCitizenMesh } from "./render/citizen.js";
-import { varyAppearance } from "./render/citizen-appearance.js";
-import {
-  syncOccupancyMeshes,
-  type CitizenMeshPair,
-} from "./render/occupancy.js";
+import { AdaptiveUpdatePolicy } from "./sim/adaptive/index.js";
+import { RenderStateGate } from "./render/adaptive/index.js";
+import { FrameBudget, type AdaptiveLevel } from "./render/perf/frame-budget.js";
+import type { Position } from "./core/types/index.js";
 import {
   ACCENT_SIGN,
   ACCENT_WINDOW,
   VEGETATION_FOLIAGE,
 } from "./render/palette.js";
-import { buildRoadNetwork } from "./world/roads.js";
-import { graphToRoadLayout } from "./nav/roads.js";
-import { buildStreetFurniture } from "./world/furniture/furniture.js";
-import { buildVegetation } from "./world/vegetation/vegetation.js";
-import { createHouseMesh } from "./buildings/house-geometry.js";
-import { varyHouse } from "./buildings/house-variants.js";
-import type { House } from "./buildings/house-types.js";
-import { createRestaurantMesh } from "./buildings/restaurant-geometry.js";
-import { varyRestaurant } from "./buildings/restaurant-variants.js";
-import type { Restaurant } from "./buildings/restaurant-types.js";
-import { createGroceryMesh } from "./buildings/grocery-geometry.js";
-import { varyGrocery } from "./buildings/grocery-variants.js";
-import type { Grocery } from "./buildings/grocery-types.js";
-import { createOfficeMesh } from "./buildings/office-geometry.js";
-import { varyOffice } from "./buildings/office-variants.js";
-import type { Office } from "./buildings/office-types.js";
-import { createFactoryMesh } from "./buildings/factory-geometry.js";
-import { varyFactory } from "./buildings/factory-variants.js";
-import type { Factory } from "./buildings/factory-types.js";
-import { createWarehouseMesh } from "./buildings/warehouse-geometry.js";
-import { varyWarehouse } from "./buildings/warehouse-variants.js";
-import type { Warehouse } from "./buildings/warehouse-types.js";
-import { createSchoolMesh } from "./buildings/school-geometry.js";
-import { varySchool } from "./buildings/school-variants.js";
-import type { School } from "./buildings/school-types.js";
-import { createMedicalMesh } from "./buildings/medical-geometry.js";
-import { varyMedical } from "./buildings/medical-variants.js";
-import type { Medical } from "./buildings/medical-types.js";
-import { createRecreationFacilityMesh } from "./buildings/recreation-geometry.js";
-import { varyRecreationFacility } from "./buildings/recreation-variants.js";
-import type { RecreationFacility } from "./buildings/recreation-types.js";
-import { createWasteFacilityMesh } from "./buildings/waste-geometry.js";
-import { varyWasteFacility } from "./buildings/waste-variants.js";
-import type { WasteFacility } from "./buildings/waste-types.js";
-import { createTransitFacilityMesh } from "./buildings/transit-geometry.js";
-import { varyTransitFacility } from "./buildings/transit-variants.js";
-import type { TransitFacility } from "./buildings/transit-types.js";
-import { createMunicipalBuildingMesh } from "./buildings/municipal-geometry.js";
-import { varyMunicipalBuilding } from "./buildings/municipal-variants.js";
-import type { MunicipalBuilding } from "./buildings/municipal-types.js";
-import type { Building, Position } from "./core/types/index.js";
+
+// --- Scale configuration ---------------------------------------------------
+// The world comes from URL parameters so observers can reproduce a city or
+// probe smaller populations; defaults land on the scale target of 1,000
+// inhabitants across roughly two hundred generated buildings.
+const params = new URLSearchParams(window.location.search);
+
+function readIntParam(name: string): number | null {
+  const raw = params.get(name);
+  if (raw === null) return null;
+  const value = Number.parseInt(raw, 10);
+  return Number.isInteger(value) ? value : null;
+}
+
+const seedParam = readIntParam("seed");
+const WORLD_SEED =
+  seedParam !== null && seedParam > 0 ? seedParam : DEFAULT_SCALE_SEED;
+const populationParam = readIntParam("population");
+const POPULATION =
+  populationParam !== null && populationParam >= 1 && populationParam <= 4000
+    ? populationParam
+    : DEFAULT_SCALE_POPULATION;
+const SHOW_PERF_OVERLAY = params.has("perf");
+
+// --- Simulation ------------------------------------------------------------
+// One seeded city: generated layout, navigation graph, building entities and
+// the resident population, assembled deterministically from the seed.
+const scaleWorld = createScaleCityWorld({
+  seed: WORLD_SEED,
+  population: POPULATION,
+});
 
 // Distance-banded update cadence: citizens far from the camera simulate at
 // a reduced tick frequency while their deferred seconds flush together on
 // due ticks, so slowing never silently drops simulated time.
 const adaptiveDetail = new AdaptiveUpdatePolicy();
-
-// The city: one generated world of dozens of buildings running a population
-// of 100+ citizens through the needs → decide → travel → stay loop. The
-// renderer below is a pure consumer of this simulation's read-only state.
-const simulation = new CitySimulation({
+const populationSim = new PopulationSim(scaleWorld, {
   updateGate: (citizenId, tick) => adaptiveDetail.shouldRun(citizenId, tick),
 });
 
-// Simulation clock at 10 ticks per second; every tick advances the whole
-// city by one fixed step.
-const TICKS_PER_SECOND = 10;
-const TICK_SECONDS = 1 / TICKS_PER_SECOND;
-const clock = new FixedTickClock(makeTickRate(TICKS_PER_SECOND));
+// Simulation clock at 10 ticks per second; every tick steps the whole
+// population one fixed interval along its walked routes.
+const tickRate = makeTickRate(10);
+const clock = new FixedTickClock(tickRate);
+const TICK_SECONDS = 1 / tickRate;
 
-// Traffic congestion tracks the simulated hour, so rush-hour demand follows
-// the same day the citizens' decisions and district hours follow. Transit
-// buses run real routes on the same network — see the TransitSystem setup
-// beside the bus meshes below.
-const trafficSystem = new TrafficSystem(simulation.navGraph);
-// Public transportation runs on the same generated road network; its stops
-// come from the city's transport facilities, wired beside the bus meshes.
-const transitSystem = new TransitSystem(simulation.navGraph);
-const vehicleSystem = new VehicleSystem(simulation.navGraph, {
+// Vehicles drive the road network toward delivery and waste destinations.
+// Traffic congestion slows them on crowded segments, and rush-hour windows
+// around the work day add commuter demand. Each shuttle runs between two
+// endpoints of the road network so its motion stays continuous.
+const trafficSystem = new TrafficSystem(scaleWorld.navGraph);
+const vehicleSystem = new VehicleSystem(scaleWorld.navGraph, {
   traffic: trafficSystem,
 });
-
-// Purposeful shuttles keep the streets alive: delivery, waste, and transit
-// vehicles drive between three corridor endpoints of the generated road
-// grid. Each shuttle turns around at whichever endpoint of its pair it
-// reaches, so its motion never stops. Distinct vehicle models belong to a
-// later milestone; these carry only purpose, destination, and movement data.
-const roadNodes = simulation.navGraph.nodes.filter(
+const transitSystem = new TransitSystem(scaleWorld.navGraph);
+const VEHICLE_SPEED = 6; // World units per simulated second.
+const roadEndpoints = scaleWorld.navGraph.nodes.filter(
   (node) => node.kind === "road"
 );
-const endpointA = roadNodes[0].position;
-const endpointB = roadNodes[roadNodes.length - 1].position;
-const endpointMid = roadNodes[Math.floor(roadNodes.length / 2)].position;
+const endpointA = roadEndpoints[0];
+const endpointB = roadEndpoints[roadEndpoints.length - 1];
 
-const VEHICLE_SPECS: ReadonlyArray<{
-  readonly purpose: VehiclePurpose;
-  readonly speed: number;
-}> = [
-  { purpose: "delivery", speed: 6 },
-  { purpose: "waste", speed: 5 },
-  { purpose: "transit", speed: 9 },
-];
+vehicleSystem.registerVehicle("vehicle-delivery", "delivery", {
+  start: endpointA.position,
+  destination: endpointB.position,
+  speed: VEHICLE_SPEED,
+});
+vehicleSystem.registerVehicle("vehicle-waste", "waste", {
+  start: endpointB.position,
+  destination: endpointA.position,
+  speed: VEHICLE_SPEED,
+});
 
-const endpointPairs: readonly (readonly [Position, Position])[] = [
-  [endpointA, endpointB],
-  [endpointA, endpointMid],
-  [endpointMid, endpointB],
-];
-
-/** The two endpoints a shuttle drives between, for turn-around routing. */
-interface ShuttleRoute {
-  readonly a: Position;
-  readonly b: Position;
-}
-
-const shuttleRoutes = new Map<string, ShuttleRoute>();
-const shuttleTargets = new Map<string, Position>();
-for (let i = 0; i < 9; i += 1) {
-  const spec = VEHICLE_SPECS[i % VEHICLE_SPECS.length];
-  const [from, to] =
-    endpointPairs[Math.floor(i / VEHICLE_SPECS.length) % endpointPairs.length];
-  const reversed = i % 2 === 1;
-  const start = reversed ? to : from;
-  const destination = reversed ? from : to;
-  const id = `vehicle-${String(i)}-${spec.purpose}`;
-  vehicleSystem.registerVehicle(id, spec.purpose, {
-    start,
-    destination,
-    speed: spec.speed,
-  });
-  shuttleRoutes.set(id, { a: from, b: to });
-  shuttleTargets.set(id, destination);
-}
+// The endpoint each shuttle turns around at when it arrives; flipped on
+// every arrival so the vehicles keep moving.
+const vehicleTargets = new Map<string, Position>([
+  ["vehicle-delivery", endpointB.position],
+  ["vehicle-waste", endpointA.position],
+]);
 
 // Seconds elapsed since the last simulation tick; drives the render-side
 // interpolation of vehicle meshes between tick positions.
@@ -157,7 +121,7 @@ const ADAPTIVE_DISTANCE_REFRESH_TICKS = 5;
 function feedAdaptiveDistances(): void {
   const cameraPosition = rig.camera.position;
   const distances = new Map<string, number>();
-  for (const citizen of simulation.citizens) {
+  for (const citizen of populationSim.citizens) {
     distances.set(
       citizen.id,
       Math.hypot(
@@ -174,171 +138,65 @@ clock.onTick((tick) => {
   if (tick % ADAPTIVE_DISTANCE_REFRESH_TICKS === 0) {
     feedAdaptiveDistances();
   }
-  simulation.update(TICK_SECONDS);
-  trafficSystem.setTimeOfDay(simulation.timeOfDay);
-  vehicleSystem.advance(TICK_SECONDS);
+  // Step every citizen one fixed interval; decisions inside are staggered by
+  // the scheduler so no single tick replans the whole population, and the
+  // distance band decides who actually runs this tick.
+  populationSim.step(TICK_SECONDS, tick);
 
-  // Re-dispatch arrivals toward the far endpoint of their pair so the
-  // shuttles never sit still.
-  for (const [id, target] of shuttleTargets) {
+  // Feed the traffic system the current hour of day so rush-hour demand
+  // tracks the day/night cycle, then advance vehicle movement — which
+  // records segment occupancy and slows vehicles on congested segments —
+  // and re-dispatch arrivals to the far endpoint so the shuttles never
+  // sit still.
+  trafficSystem.setTimeOfDay(dayNight.hour);
+  vehicleSystem.advance(TICK_SECONDS);
+  for (const [id, target] of vehicleTargets) {
     const snapshot = vehicleSystem.vehicleOf(id);
     if (!snapshot || snapshot.state !== "arrived") {
       continue;
     }
-    const route = shuttleRoutes.get(id);
-    if (!route) {
-      continue;
-    }
-    const sameAsA =
-      target.x === route.a.x &&
-      target.y === route.a.y &&
-      target.z === route.a.z;
-    const next = sameAsA ? route.b : route.a;
-    shuttleTargets.set(id, next);
+    const next =
+      target === endpointB.position ? endpointA.position : endpointB.position;
+    vehicleTargets.set(id, next);
     vehicleSystem.setDestination(id, next);
   }
-
-  // Move the transit buses along their route, serve each stop, and board
-  // and alight riders automatically.
+  // Move the transit buses along their route, alight and board riders,
+  // and send each arriving bus toward its next stop.
   transitSystem.advance(TICK_SECONDS);
   secondsSinceTick = 0;
 });
 
-// Create the renderer first so it can be passed to createScene for shadow config.
+// --- Renderer ----------------------------------------------------------------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 document.body.appendChild(renderer.domElement);
 
-// Scene scaffolding sized to the generated city's map extent.
-const groundSize =
-  Math.max(simulation.mapSize.width, simulation.mapSize.depth) + 60;
-const objects = createScene(renderer, { groundSize });
+// The ground spans the generated city plus a margin beyond the outer ring.
+const GROUND_MARGIN = 80;
+const groundExtent =
+  Math.max(scaleWorld.city.map.width, scaleWorld.city.map.depth) +
+  GROUND_MARGIN;
+const objects = createScene(renderer, { groundSize: groundExtent });
 
-// Build the road network from the navigation graph.
-buildRoadNetwork(objects.scene, simulation.navGraph);
-
-// Line the streets with street furniture and vegetation. Both are placed
-// deterministically from the road layout with fixed seeds, so the same city
-// always renders the same verge detail.
-const roadLayout = graphToRoadLayout(simulation.navGraph);
+// Road network, street furniture, and vegetation from the generated graph.
+// All three are deterministic from the layout and seeded below, so the same
+// world always renders the same streetscape.
+const roadLayout = graphToRoadLayout(scaleWorld.navGraph);
 const FURNITURE_SEED = 20250214;
 const VEGETATION_SEED = 777001;
+buildRoadNetwork(objects.scene, scaleWorld.navGraph);
 buildStreetFurniture(objects.scene, roadLayout, FURNITURE_SEED);
 buildVegetation(objects.scene, roadLayout, VEGETATION_SEED);
 
-// Every generated building becomes its typed mesh, varied by the seed the
-// assembly assigned it. Assembly builds each placement with the factory
-// matching its kind, so the entity casts below are sound.
-const BUILDING_MESH_BUILDERS: Record<
-  string,
-  (entity: Building) => THREE.Object3D
-> = {
-  house: (entity) => {
-    const house = entity as House;
-    const mesh = createHouseMesh(house);
-    varyHouse(mesh, house.seed);
-    return mesh;
-  },
-  restaurant: (entity) => {
-    const restaurant = entity as Restaurant;
-    const mesh = createRestaurantMesh(restaurant);
-    varyRestaurant(mesh, restaurant.seed);
-    return mesh;
-  },
-  grocery: (entity) => {
-    const grocery = entity as Grocery;
-    const mesh = createGroceryMesh(grocery);
-    varyGrocery(mesh, grocery.seed);
-    return mesh;
-  },
-  office: (entity) => {
-    const office = entity as Office;
-    const mesh = createOfficeMesh(office);
-    varyOffice(mesh, office.seed);
-    return mesh;
-  },
-  factory: (entity) => {
-    const factory = entity as Factory;
-    const mesh = createFactoryMesh(factory);
-    varyFactory(mesh, factory.seed);
-    return mesh;
-  },
-  warehouse: (entity) => {
-    const warehouse = entity as Warehouse;
-    const mesh = createWarehouseMesh(warehouse);
-    varyWarehouse(mesh, warehouse.seed);
-    return mesh;
-  },
-  school: (entity) => {
-    const school = entity as School;
-    const mesh = createSchoolMesh(school);
-    varySchool(mesh, school.seed);
-    return mesh;
-  },
-  medical: (entity) => {
-    const medical = entity as Medical;
-    const mesh = createMedicalMesh(medical);
-    varyMedical(mesh, medical.seed);
-    return mesh;
-  },
-  recreation: (entity) => {
-    const facility = entity as RecreationFacility;
-    const mesh = createRecreationFacilityMesh(facility);
-    varyRecreationFacility(mesh, facility.seed);
-    return mesh;
-  },
-  waste: (entity) => {
-    const facility = entity as WasteFacility;
-    const mesh = createWasteFacilityMesh(facility);
-    varyWasteFacility(mesh, facility.seed);
-    return mesh;
-  },
-  transit: (entity) => {
-    const facility = entity as TransitFacility;
-    const mesh = createTransitFacilityMesh(facility);
-    varyTransitFacility(mesh, facility.seed);
-    return mesh;
-  },
-  municipal: (entity) => {
-    const building = entity as MunicipalBuilding;
-    const mesh = createMunicipalBuildingMesh(building);
-    varyMunicipalBuilding(mesh, building.seed);
-    return mesh;
-  },
-};
+// Every generated placement becomes its typed building entity mesh; seeds
+// derive from placement ids, so one city always looks the same.
+addGeneratedBuildings(objects.scene, scaleWorld.city.buildings);
 
-for (const cityBuilding of simulation.cityBuildings) {
-  const builder = BUILDING_MESH_BUILDERS[cityBuilding.kind];
-  if (builder === undefined) {
-    throw new Error(`No mesh builder for building kind "${cityBuilding.kind}"`);
-  }
-  objects.scene.add(builder(cityBuilding.entity));
-}
-
-// One low-poly capsule per inhabitant, colored by the seeded appearance
-// variation. Crowd tuning keeps the meshes unshadowed: a hundred shadow
-// casters would cost frame rate for little visible gain at city scale, and
-// instancing/LOD belongs to the performance milestone. Positions and
-// visibility sync every frame from simulation truth via syncOccupancyMeshes,
-// which hides a citizen while they occupy a building.
-const citizenMeshes: CitizenMeshPair[] = [];
-for (const citizen of simulation.citizens) {
-  const mesh = createCitizenMesh(citizen);
-  const appearanceSeed =
-    (citizen as { identity?: { appearanceSeed?: number } }).identity
-      ?.appearanceSeed ?? 0;
-  varyAppearance(mesh, appearanceSeed);
-  mesh.castShadow = false;
-  mesh.receiveShadow = false;
-  objects.scene.add(mesh);
-  citizenMeshes.push({ citizen, mesh });
-}
-
-// One box mesh per vehicle, colored by purpose through the palette tokens;
-// geometry and materials are shared across the fleet. Each mesh's position
-// is synced every frame from the simulation's interpolated render position,
-// never integrated separately.
+// One box geometry and one material per vehicle purpose, shared by every
+// vehicle and bus mesh: the bodies are identical shapes differing only by
+// transform and purpose colour, so sharing keeps a single geometry upload
+// instead of one allocation per mesh.
 const VEHICLE_BODY_HEIGHT = 1.4;
 const VEHICLE_MESH_Y_OFFSET = VEHICLE_BODY_HEIGHT / 2 + 0.06; // Rest above the road surface.
 const vehicleBodyColors: Record<VehiclePurpose, number> = {
@@ -346,10 +204,6 @@ const vehicleBodyColors: Record<VehiclePurpose, number> = {
   waste: VEGETATION_FOLIAGE,
   transit: ACCENT_WINDOW,
 };
-// One box geometry and one material per purpose, shared by every vehicle
-// and bus mesh: the bodies are identical shapes differing only by transform
-// and purpose colour, so sharing keeps a single geometry upload instead of
-// one allocation per mesh.
 const vehicleBodyGeometry = new THREE.BoxGeometry(
   1.8,
   VEHICLE_BODY_HEIGHT,
@@ -383,59 +237,80 @@ for (const id of vehicleSystem.listVehicleIds()) {
   vehicleMeshes.set(id, mesh);
 }
 
-// Public transportation over the generated city: every generated transport
-// facility becomes a stop, and once the city holds at least two of them one
-// bus loops the first pair of stops along the road network — boarding,
-// riding, and alighting happen inside the transit system. A city whose seed
-// placed fewer than two transport facilities simply runs no bus service.
-const transitStops = simulation.cityBuildings.filter(
-  (building) => building.kind === "transit"
+// Public transportation: two generated transport facilities become the stops
+// of one looping bus route; citizens' transit behaviour belongs to the
+// transit system itself. Skipped silently when the city grew without two
+// transit placements to host the route.
+const transitPlacements = scaleWorld.city.buildings.filter(
+  (building) => building.type === "transit"
 );
-const BUS_SPEED = 9; // Matches the transit shuttles' pace.
-const BUS_CAPACITY = 12;
-if (transitStops.length >= 2) {
-  const [firstStop, secondStop] = transitStops;
-  transitSystem.defineStop({
-    id: firstStop.entity.id,
-    position: firstStop.entity.position,
-  });
-  transitSystem.defineStop({
-    id: secondStop.entity.id,
-    position: secondStop.entity.position,
-  });
+const busMeshes = new Map<string, THREE.Mesh>();
+if (transitPlacements.length >= 2) {
+  const [stopA, stopB] = transitPlacements;
+  transitSystem.defineStop({ id: stopA.id, position: stopA.position });
+  transitSystem.defineStop({ id: stopB.id, position: stopB.position });
   transitSystem.defineRoute({
-    routeId: "crosstown",
-    stopIds: [firstStop.entity.id, secondStop.entity.id],
+    routeId: "city",
+    stopIds: [stopA.id, stopB.id],
   });
-  transitSystem.registerBus("bus-crosstown", "crosstown", {
-    speed: BUS_SPEED,
-    capacity: BUS_CAPACITY,
+  transitSystem.registerBus("bus-1", "city", {
+    speed: VEHICLE_SPEED * 1.5,
+    capacity: 12,
   });
+
+  for (const id of transitSystem.listBusIds()) {
+    const mesh = new THREE.Mesh(
+      vehicleBodyGeometry,
+      vehicleBodyMaterials.get("transit")!
+    );
+    mesh.castShadow = true;
+    objects.scene.add(mesh);
+    busMeshes.set(id, mesh);
+  }
 }
 
-// One box mesh per transit bus, sharing the vehicle body geometry and the
-// transit-purpose material; each mesh's position is synced every frame from
-// the transit system's interpolated positions, never integrated separately.
-const busMeshes = new Map<string, THREE.Mesh>();
-for (const id of transitSystem.listBusIds()) {
-  const mesh = new THREE.Mesh(
-    vehicleBodyGeometry,
-    vehicleBodyMaterials.get("transit")!
-  );
-  mesh.castShadow = true;
-  objects.scene.add(mesh);
-  busMeshes.set(id, mesh);
+// --- Adaptive detail ----------------------------------------------------------
+// The crowd draws through one instanced batch gated by distance band,
+// frustum, and the frame budget's adaptive level; the level also stretches
+// decision cadence when frames run long and restores it when they recover.
+const crowd = new CitizenCrowdRenderer(objects.scene, scaleWorld.citizens);
+const frameBudget = new FrameBudget();
+const DECISION_INTERVAL_BY_LEVEL: Record<AdaptiveLevel, number> = {
+  full: 12,
+  reduced: 24,
+  minimal: 48,
+};
+let appliedLevel: AdaptiveLevel = "full";
+
+// Opt-in performance readout (?perf=1); decorative, so it never alters the
+// accessible name or text of page content.
+let perfOverlay: HTMLDivElement | null = null;
+if (SHOW_PERF_OVERLAY) {
+  perfOverlay = document.createElement("div");
+  perfOverlay.setAttribute("aria-hidden", "true");
+  perfOverlay.style.cssText = [
+    "position:fixed",
+    "top:8px",
+    "left:8px",
+    "z-index:10",
+    "padding:6px 10px",
+    "border-radius:6px",
+    "background:rgba(0,0,0,0.55)",
+    "color:#ffffff",
+    "font:12px/1.4 monospace",
+    "pointer-events:none",
+    "white-space:pre",
+  ].join(";");
+  document.body.appendChild(perfOverlay);
 }
+let lastOverlayUpdateMs = 0;
 
 // Create the camera rig with orbit controls.
 const rig = new CameraRig(renderer.domElement);
 
-// Day/night cycle locked to the simulation's own day length and start hour,
-// so lit windows and district hours tell the same story.
-const dayNight = new DayNightSystem({
-  secondsPerDay: simulation.secondsPerDay,
-  startHour: simulation.startHour,
-});
+// Day/night cycle: one in-world day every two real minutes, starting in the
+// afternoon so the first view is daylight and night arrives shortly after.
+const dayNight = new DayNightSystem({ secondsPerDay: 120, startHour: 14 });
 
 // Start the simulation clock.
 clock.resume();
@@ -450,36 +325,56 @@ window.addEventListener("resize", () => {
 
 // Animation loop: update simulation and render.
 let lastTime = performance.now();
+// A backgrounded tab returns one huge elapsed gap; clamping it keeps the
+// fixed-tick clock from firing a catch-up storm of full-population steps.
+const MAX_FRAME_SECONDS = 0.25;
 
 // Collapses bursts of simulation ticks into one render pass: when catch-up
 // ticks pile up between frames, only the final state is synced and drawn —
 // never every intermediate one.
 const frameGate = new RenderStateGate();
 
+// Last camera position the crowd sweep reflected; an orbiting camera still
+// needs a refresh even on frames where no simulation tick landed.
+const lastCrowdCamera = new THREE.Vector3(Number.NaN, Number.NaN, Number.NaN);
+
 function animate(): void {
   requestAnimationFrame(animate);
 
   const currentTime = performance.now();
-  const elapsed = (currentTime - lastTime) / 1000; // Convert to seconds.
+  const rawElapsed = (currentTime - lastTime) / 1000; // Convert to seconds.
   lastTime = currentTime;
+  const elapsed = Math.min(rawElapsed, MAX_FRAME_SECONDS);
 
   // Advance and apply the day/night cycle (sky, lights, emissives) before
-  // the clock fires ticks: the tick handler reads the simulated hour, and
-  // the visual sky must not lag the simulation it illustrates.
+  // the clock fires ticks: the tick handler reads the current hour from
+  // here for traffic demand, so the hour must not lag behind the tick.
   dayNight.advance(elapsed);
   dayNight.apply(objects.scene, objects.lights);
 
   // Advance the simulation clock by the elapsed time.
   const ticksFired = clock.update(elapsed);
 
-  // Sync citizen meshes only when the simulation advanced: catch-up ticks
-  // collapse into this single pass over the final state, and idle frames
-  // skip the sweep entirely because meshes already hold current truth.
-  // Position comes from sim truth; visibility hides a citizen while they
-  // occupy a building.
-  if (frameGate.recordTicks(ticksFired)) {
-    syncOccupancyMeshes(citizenMeshes, simulation.occupancy);
+  // Apply the governor's adaptive level: refresh decision cadence when the
+  // level changed, then draw the crowd at that level's detail.
+  const level = frameBudget.level;
+  if (level !== appliedLevel) {
+    appliedLevel = level;
+    populationSim.setDecisionInterval(DECISION_INTERVAL_BY_LEVEL[level]);
+  }
+
+  // Sweep crowd instances only when something observable changed: a
+  // simulation tick landed or the camera moved. Catch-up ticks collapse
+  // into this single pass over the final state, and fully idle frames skip
+  // the sweep because instances already hold current truth.
+  const cameraPosition = rig.camera.position;
+  const crowdNeedsRefresh =
+    frameGate.recordTicks(ticksFired) ||
+    !cameraPosition.equals(lastCrowdCamera);
+  if (crowdNeedsRefresh) {
+    crowd.update(rig.camera, appliedLevel);
     frameGate.markRendered();
+    lastCrowdCamera.copy(cameraPosition);
   }
 
   // Sync vehicle meshes with the fraction of the current tick interval
@@ -518,6 +413,19 @@ function animate(): void {
 
   // Render the scene using the rig's camera.
   renderer.render(objects.scene, rig.camera);
+
+  // Feed the observed frame pacing back into the governor and refresh the
+  // opt-in readout twice a second.
+  frameBudget.recordFrame(Math.max(rawElapsed, 1e-6) * 1000);
+  if (perfOverlay !== null && currentTime - lastOverlayUpdateMs >= 500) {
+    lastOverlayUpdateMs = currentTime;
+    const fps = frameBudget.fps;
+    const fpsText = Number.isFinite(fps) ? fps.toFixed(0) : "--";
+    perfOverlay.textContent =
+      `${fpsText} FPS · ${frameBudget.smoothedFrameMs.toFixed(1)} ms/frame\n` +
+      `detail: ${appliedLevel} · ${scaleWorld.citizens.length} citizens\n` +
+      `${scaleWorld.buildings.length} buildings · seed ${WORLD_SEED}`;
+  }
 }
 
 animate();
