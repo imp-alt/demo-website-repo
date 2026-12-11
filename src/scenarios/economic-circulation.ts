@@ -7,10 +7,10 @@ import type { Scenario } from "./types.js";
 const START_HOUR = 8;
 
 // Thirty simulated seconds of the work day in motion.
-const TICK_BUDGET = 300;
+const TICK_BUDGET = 60;
 
 /** Ticks between movement readings. */
-const SAMPLE_INTERVAL_TICKS = 60;
+const SAMPLE_INTERVAL_TICKS = 12;
 
 /** Workplace building id → kind, for grouping employment by what employs. */
 function workplaceKinds(world: LiveWorld): Map<string, string> {

@@ -99,10 +99,10 @@ describe("A Day in the Life", () => {
   it("runs a full simulated day and narrates its genuine phases", () => {
     const world = makeWorld();
     const scenario = requireScenario("a-day-in-the-life");
-    // One scenario day spans SCENARIO_DAY_TICKS ticks at 0.02 h per tick.
+    // One scenario day spans SCENARIO_DAY_TICKS ticks at 0.05 h per tick.
     const congestionByHour = new Map<number, number>();
     const { steps, snapshot } = runToCompletion(world, scenario, (elapsed) => {
-      const hour = 5 + elapsed * 0.02;
+      const hour = 5 + elapsed * 0.05;
       const congestion = world.trafficSystem.getCityTraffic().averageCongestion;
       const rounded = Math.round(hour * 100) / 100;
       const existing = congestionByHour.get(rounded);
@@ -135,13 +135,13 @@ describe("Rush Hour", () => {
   it("shows congestion rise with the rush window and drain after it", () => {
     const world = makeWorld();
     const scenario = requireScenario("rush-hour");
-    // Hour marks land on elapsed ticks as (hour - 6.5) / 0.02.
+    // Hour marks land on elapsed ticks as (hour - 6.5) / 0.05.
     let offPeakMax = 0;
     let inWindowMax = 0;
     let sawRushHour = false;
     let afterWindowSample = Number.NaN;
     const { snapshot } = runToCompletion(world, scenario, (elapsed) => {
-      const hour = 6.5 + elapsed * 0.02;
+      const hour = 6.5 + elapsed * 0.05;
       const traffic = world.trafficSystem.getCityTraffic();
       if (traffic.isRushHour) {
         sawRushHour = true;
@@ -217,7 +217,7 @@ describe("Supply Shortage", () => {
         minAvailability = Math.min(minAvailability, supply.availability);
       }
       maxNonOperational = Math.max(maxNonOperational, nonOperational);
-      if (elapsed === 250) {
+      if (elapsed === 50) {
         nonOperationalAtRestore = nonOperational;
       }
       if (elapsed === scenario.tickBudget && supply !== null) {
@@ -306,13 +306,14 @@ describe("Nightfall", () => {
     let rushAtOpen = false;
     const { snapshot } = runToCompletion(world, scenario, (elapsed) => {
       const traffic = world.trafficSystem.getCityTraffic();
-      if (elapsed <= 25) {
+      // First and last half-hour of the six-hour run (0.05 h per tick).
+      if (elapsed <= 10) {
         earlyMax = Math.max(earlyMax, traffic.averageCongestion);
         if (elapsed === 1) {
           rushAtOpen = traffic.isRushHour;
         }
       }
-      if (elapsed >= 275) {
+      if (elapsed >= 110) {
         lateMax = Math.max(lateMax, traffic.averageCongestion);
       }
     });

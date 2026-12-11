@@ -1,14 +1,21 @@
 import type { TickId } from "../sim/clock/index.js";
-import type { LiveWorld } from "../sim/live-world.js";
+import {
+  LIVE_TICK_SECONDS,
+  SIM_DAY_SECONDS,
+  type LiveWorld,
+} from "../sim/live-world.js";
 
 /** Where a scenario run stands on the shared world. */
 export type ScenarioRunStatus = "idle" | "running" | "completed";
 
-/** Simulated seconds one scenario day spans, matching the lab's pace. */
-export const SCENARIO_SECONDS_PER_DAY = 120;
+/**
+ * Simulated seconds one scenario day spans: the live world's simulated day,
+ * so the scenario clock, the visible sky, and the lab tracker agree.
+ */
+export const SCENARIO_SECONDS_PER_DAY = SIM_DAY_SECONDS;
 
-/** Ticks in one scenario day: 120 s/day over the live world's 0.1 s ticks. */
-export const SCENARIO_DAY_TICKS = SCENARIO_SECONDS_PER_DAY / 0.1;
+/** Ticks in one scenario day at the live world's tick size. */
+export const SCENARIO_DAY_TICKS = SIM_DAY_SECONDS / LIVE_TICK_SECONDS;
 
 /** Timeline rows kept by a runner; the oldest are dropped past the bound. */
 export const MAX_TIMELINE_ROWS = 400;

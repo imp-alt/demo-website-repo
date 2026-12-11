@@ -16,12 +16,37 @@ import {
   type BuildingRates,
   UtilityNetwork,
 } from "./municipal/utilities/index.js";
+import { CITY_WALK_SPEED } from "./movement-types.js";
 
-/** World units per simulated second for road-network shuttles. */
-export const VEHICLE_SPEED = 6;
+/** World units per simulated second for road-network shuttles. Three times
+ * the generated-city walk speed (CITY_WALK_SPEED) so road trips stay quicker
+ * than foot trips without dominating the frame; buses run at 1.5×. */
+export const VEHICLE_SPEED = 30;
 
-/** Simulation ticks per second; every tick steps the whole population. */
-const TICK_RATE_HZ = 10;
+/**
+ * Time model — docs/simulation-model.md owns the prose. At 1× speed the
+ * clock fires {@link TICK_RATE_HZ} ticks per real second and every tick
+ * advances simulated time by {@link LIVE_TICK_SECONDS}, so one simulated
+ * second elapses per real second. A simulated day (24 in-world hours)
+ * spans {@link SIM_DAY_SECONDS} simulated seconds, which play out in
+ * {@link REAL_SECONDS_PER_SIM_DAY} real seconds — four minutes — keeping a
+ * full daily life cycle observable. Every system stepped from stepTick
+ * receives the tick interval, so its rates stay per-simulated-second.
+ */
+/**
+ * Simulation ticks fired per real second at 1× speed.
+ */
+export const TICK_RATE_HZ = 2;
+
+/** Simulated seconds one simulation tick advances. */
+export const LIVE_TICK_SECONDS = 0.5;
+
+/** Simulated seconds spanned by one simulated day (24 in-world hours). */
+export const SIM_DAY_SECONDS = 240;
+
+/** Real seconds one simulated day takes at 1× speed. */
+export const REAL_SECONDS_PER_SIM_DAY =
+  SIM_DAY_SECONDS / (LIVE_TICK_SECONDS * TICK_RATE_HZ);
 
 // --- Systems feeding the simulation overlays ---------------------------------
 // The waste ledger registers one storage container per generated placement;
@@ -130,13 +155,15 @@ export function createLiveWorld(options: CreateLiveWorldOptions): LiveWorld {
   const adaptiveDetail = new AdaptiveUpdatePolicy();
   const populationSim = new PopulationSim(scaleWorld, {
     updateGate: (citizenId, tick) => adaptiveDetail.shouldRun(citizenId, tick),
+    walkSpeed: CITY_WALK_SPEED,
   });
 
-  // Simulation clock at 10 ticks per second; every tick steps the whole
-  // population one fixed interval along its walked routes.
+  // Simulation clock at the documented time model's tick rate; every tick
+  // steps the whole population LIVE_TICK_SECONDS of simulated time along
+  // its walked routes.
   const tickRate = makeTickRate(TICK_RATE_HZ);
   const clock = new FixedTickClock(tickRate);
-  const tickSeconds = 1 / tickRate;
+  const tickSeconds = LIVE_TICK_SECONDS;
 
   // Vehicles drive the road network toward delivery and waste destinations.
   // Traffic congestion slows them on crowded segments, and rush-hour windows

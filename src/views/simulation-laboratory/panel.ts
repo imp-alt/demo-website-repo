@@ -32,11 +32,11 @@ import {
 // a time, since every driver on the same clock would multiply the steps.
 
 /**
- * Real seconds per simulated day for the lab's hour tracker, matching the
- * day/night system's default so scenario time flows at the same pace the
- * Live City view shows.
+ * Real seconds per simulated day for the lab's hour tracker: the live
+ * world's simulated day at 1x speed, so scenario time flows at the same
+ * pace the Live City view shows.
  */
-const LAB_SECONDS_PER_DAY = 120;
+const LAB_SECONDS_PER_DAY = 240;
 
 /** Hour of day the lab's scenario clock starts at: the morning commute. */
 const LAB_START_HOUR = 8;

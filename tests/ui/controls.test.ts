@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { FixedTickClock, makeTickRate } from "../../src/sim/clock/index.js";
+import { REAL_SECONDS_PER_SIM_DAY } from "../../src/sim/live-world.js";
 import { DayNightSystem } from "../../src/render/daynight/daynight.js";
 import {
   SimulationControls,
@@ -15,7 +16,10 @@ interface Setup {
 
 function setup(ticksPerSecond = 10): Setup {
   const clock = new FixedTickClock(makeTickRate(ticksPerSecond));
-  const dayNight = new DayNightSystem({ secondsPerDay: 120, startHour: 14 });
+  const dayNight = new DayNightSystem({
+    secondsPerDay: REAL_SECONDS_PER_SIM_DAY,
+    startHour: 14,
+  });
   const controls = new SimulationControls(clock, dayNight);
   const ticks: number[] = [];
   clock.onTick((tick) => {
@@ -83,13 +87,14 @@ describe("SimulationControls", () => {
   });
 
   it("step advances day/night by one tick interval", () => {
-    const { dayNight, controls } = setup(10);
+    // The live world fires two ticks per real second; mirror that cadence.
+    const { dayNight, controls } = setup(2);
     controls.pause();
     const before = dayNight.hour;
     controls.step();
-    // One tick covers 1/10 s of the day/night base: 0.1 s * 24 h / 120 s
-    // per day = 0.02 h of in-world time.
-    expect(dayNight.hour - before).toBeCloseTo(0.02, 10);
+    // One tick covers 1/2 s of the day/night base: 0.5 s * 24 h / 240 s
+    // per day = 0.05 h of in-world time.
+    expect(dayNight.hour - before).toBeCloseTo(0.05, 10);
   });
 
   it("a higher speed multiplier fires proportionally more ticks", () => {
@@ -107,7 +112,7 @@ describe("SimulationControls", () => {
     expect(Math.abs(fastTicks - slowTicks * 4)).toBeLessThanOrEqual(1);
     expect(fastTicks).toBeGreaterThan(slowTicks);
     // The day/night cycle scales together with the clock.
-    const expectedShift = (1 * 4 * 24) / 120;
+    const expectedShift = (1 * 4 * 24) / REAL_SECONDS_PER_SIM_DAY;
     expect(fast.dayNight.hour).toBeCloseTo((14 + expectedShift) % 24, 6);
   });
 

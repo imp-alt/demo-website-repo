@@ -479,6 +479,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Citizens now live at an observable pace: a commute finishes inside one
+  simulated day instead of dragging on for weeks, needs get relieved during
+  a real life, and a full daily cycle — rush hour, work, errands, night —
+  plays out in about four minutes at default speed, where previously the
+  slow walk relative to time flow left everyone looking permanently idle
+  or mid-commute.
+
 - Building windows now sit flush in their wall plane on every facade
   instead of some panes sticking out sideways, and facade attachments —
   roofs, awnings, signage, doors, docks, silos, towers, emblems, canopies,
