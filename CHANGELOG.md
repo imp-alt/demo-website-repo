@@ -10,6 +10,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- A City Chronicle view records how the city changes over time: a historical
+  timeline of observed moments with population, cleanliness, congestion, and open
+  outages; per-metric time-series trends with sparklines; notable incidents such
+  as an outage going dark or restoring, sharp cleanliness drops, and congestion
+  spikes; and the deltas between successive observations.
+
 - A Municipal Services view shows how the city is serviced: every waste
   storage and public bin with what it holds, what overflowed, and where the
   collection shuttle is; electricity and water supply lines with availability,
