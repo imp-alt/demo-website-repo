@@ -9,7 +9,12 @@ import type {
 } from "../world/generation/types.js";
 import { createBuilding } from "./buildings.js";
 import { createCitizen } from "./citizen.js";
+import type { CitizenNeeds, CitizenPersonality } from "./citizen-types.js";
+import { decideActivity, getActivity } from "./decision/index.js";
+import type { ActivityId, DecisionContext } from "./decision/types.js";
 import { WALK_SPEED } from "./movement-types.js";
+import { accumulateNeeds, DEFAULT_NEED_CONFIG } from "./needs/index.js";
+import type { NeedKey } from "./needs/types.js";
 import { CadenceScheduler } from "./perf/scheduler.js";
 import { SpatialGrid } from "./perf/grid.js";
 
@@ -71,6 +76,38 @@ const WORKPLACE_TYPES: readonly string[] = [
   "grocery",
   "restaurant",
 ];
+
+/** The seven need keys, in the canonical order the needs module reports them. */
+const NEED_KEYS: readonly NeedKey[] = [
+  "hunger",
+  "thirst",
+  "energy",
+  "hygiene",
+  "comfort",
+  "social",
+  "leisure",
+];
+
+/**
+ * Maximum need urgency at or above which an idle agent acts on a need:
+ * below it, agents wander on the ordinary home/work/errand bias instead.
+ */
+const NEED_DECISION_THRESHOLD = 0.15;
+
+/**
+ * Seconds an agent waits after a need-driven decision yields no usable
+ * venue or route, so a shut or unaffordable choice cannot turn every tick
+ * into a failed decision.
+ */
+const NEED_FAILURE_COOLDOWN_SECONDS = 10;
+
+/**
+ * Starting balance per resident. Citizens spawn with zero money by default,
+ * which would make every costed activity (eat costs 5) permanently
+ * ineligible; a small flat grant keeps the decision layer's affordability
+ * rule honest end to end.
+ */
+const RESIDENT_START_MONEY = 50;
 
 /** Name pool for spawned residents; ids stay unique, names may repeat. */
 const NAME_POOL: readonly string[] = [
@@ -229,9 +266,11 @@ export function createScaleCityWorld(
     const mutable = citizen as {
       homeBuildingId: string | null;
       workBuildingId: string | null;
+      money: { amount: number; currency: string };
     };
     mutable.homeBuildingId = home.id;
     mutable.workBuildingId = job?.id ?? null;
+    mutable.money = { amount: RESIDENT_START_MONEY, currency: "USD" };
     citizens.push(citizen);
   }
 
@@ -291,6 +330,12 @@ interface Agent {
   currentKind: JourneyKind | null;
   /** Destination building currently underway; null while idle. */
   currentDestinationId: string | null;
+  /** Counts this agent's need-driven decisions so seeded jitter evolves. */
+  decisionIndex: number;
+  /** Catalog activity chosen for a need-relief trip; null otherwise. */
+  activeActivityId: ActivityId | null;
+  /** Simulated seconds before which the agent makes no need-driven decision. */
+  cooldownUntil: number;
 }
 
 /** Chance a decision heads straight home / straight to work; rest are errands. */
@@ -311,6 +356,12 @@ const MAX_DWELL_TICKS = 100;
  * errand destinations come from a `SpatialGrid` query over building entries
  * near the citizen rather than a full sweep.
  *
+ * Needs accumulate for every stepping agent with its own simulated seconds;
+ * once any need reaches the decision threshold, the utility-AI layer
+ * (`decideActivity`) overrides the random bias and routes the agent to a
+ * venue hosting the chosen activity, and arrival applies the activity's
+ * catalog relief.
+ *
  * Determinism: agents step in registration order, each with its own seeded
  * stream, and scheduler phases are pure functions of their inputs, so the
  * same world stepped with the same (dt, tick) sequence yields identical
@@ -327,6 +378,11 @@ export class PopulationSim {
   private readonly walkSpeed: number;
   private readonly errandRadius: number;
   private readonly journalLimit: number;
+  /** City buildings viewed through the host categories the catalog matches. */
+  private readonly candidateViews: {
+    readonly id: string;
+    readonly type: string;
+  }[];
   private readonly updateGate:
     ((citizenId: string, tick: number) => boolean) | null;
   private deferredUpdateCount = 0;
@@ -347,6 +403,14 @@ export class PopulationSim {
     for (const node of this.graph.nodes) {
       this.nodeById.set(node.id, node);
     }
+
+    // The decision layer matches coarse host categories ("commercial",
+    // "residential", ...), while scale-world buildings carry refined kinds
+    // ("restaurant", "house", ...); candidates are pre-mapped once here.
+    this.candidateViews = world.buildings.map((building) => ({
+      id: building.id,
+      type: hostCategory(building.type),
+    }));
 
     this.entrances = new SpatialGrid(options.gridCellSize ?? 24);
     for (const building of world.buildings) {
@@ -376,6 +440,9 @@ export class PopulationSim {
         arrivals: [],
         currentKind: null,
         currentDestinationId: null,
+        decisionIndex: 0,
+        activeActivityId: null,
+        cooldownUntil: 0,
       };
       this.agents.push(agent);
       this.agentsById.set(citizen.id, agent);
@@ -471,6 +538,11 @@ export class PopulationSim {
       }
       const effectiveDt = dt + agent.pendingSeconds;
       agent.pendingSeconds = 0;
+      // Needs advance with the agent's own simulated time — banked gated
+      // seconds included — so a reduced update cadence never mutes urgency.
+      if (effectiveDt > 0) {
+        this.advanceNeeds(agent, effectiveDt);
+      }
 
       if (agent.path === null) {
         // Idle: mark the arrival moment on first contact, then act on a due
@@ -544,6 +616,7 @@ export class PopulationSim {
             this.journalLimit
           );
         }
+        this.completeActivity(agent);
         agent.path = null;
         agent.targetNodeId = null;
         agent.segmentIndex = 0;
@@ -558,8 +631,25 @@ export class PopulationSim {
   /**
    * Chooses and starts a route for one idle agent; leaves it idle on
    * failure. Returns true when a journey was committed.
+   *
+   * A biting need outweighs wandering: once any need reaches the decision
+   * threshold, the utility-AI layer picks an activity and venue first; the
+   * ordinary home/work/errand bias remains as the fallback whenever that
+   * choice yields no usable route.
    */
   private decide(agent: Agent, tick: number): boolean {
+    if (this.simSeconds < agent.cooldownUntil) {
+      return false;
+    }
+    if (this.hasUrgentNeed(agent)) {
+      if (this.decideForNeed(agent, tick)) {
+        return true;
+      }
+      // No venue or route carried the chosen activity: back off briefly so
+      // a shut or unaffordable choice cannot freeze the agent in a
+      // fail-decide loop, then let the ordinary bias take over.
+      agent.cooldownUntil = this.simSeconds + NEED_FAILURE_COOLDOWN_SECONDS;
+    }
     const roll = agent.rng.next();
     let targetNode: string | null = null;
     let kind: JourneyKind = "errand";
@@ -610,6 +700,141 @@ export class PopulationSim {
       );
     }
     return true;
+  }
+
+  /** True when any need has reached the urgency floor for acting on it. */
+  private hasUrgentNeed(agent: Agent): boolean {
+    const needs = agent.citizen.needs as Record<NeedKey, number>;
+    for (const key of NEED_KEYS) {
+      if (needs[key] >= NEED_DECISION_THRESHOLD) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Routes one urgent agent toward the venue the utility-AI decision chose
+   * for it; returns false when the decision names no reachable venue, which
+   * the caller cools down and falls back from. Pure decision input:
+   * candidates, money, personality, and seeds all come from deterministic
+   * world state.
+   */
+  private decideForNeed(agent: Agent, tick: number): boolean {
+    const decision = decideActivity(this.buildNeedContext(agent));
+    agent.decisionIndex += 1;
+    if (decision.destinationBuildingId === null) {
+      return false;
+    }
+    const targetNode = this.resolveEntryNode(decision.destinationBuildingId);
+    if (targetNode === null) {
+      return false;
+    }
+    const startNode = findNearestNode(this.graph, agent.citizen.position);
+    if (startNode === null || startNode === targetNode) {
+      return false;
+    }
+    const path = findPath(this.graph, startNode, targetNode);
+    if (path === null || path.length < 2) {
+      return false;
+    }
+    agent.path = path;
+    agent.segmentIndex = 0;
+    agent.targetNodeId = targetNode;
+    agent.idleSinceTick = null;
+    agent.currentKind = "errand";
+    agent.currentDestinationId = decision.destinationBuildingId;
+    agent.activeActivityId = decision.activityId;
+    // The label rides on the citizen entity so observers see what the
+    // decision committed to while the trip is underway.
+    const mutable = agent.citizen as unknown as {
+      currentActivity: string | null;
+    };
+    mutable.currentActivity = getActivity(decision.activityId).label;
+    pushBounded(
+      agent.journeys,
+      {
+        tick,
+        time: this.simSeconds,
+        kind: "errand",
+        destinationBuildingId: decision.destinationBuildingId,
+      },
+      this.journalLimit
+    );
+    return true;
+  }
+
+  /** Builds the pure decision context for one urgent, idle agent. */
+  private buildNeedContext(agent: Agent): DecisionContext {
+    const extended = agent.citizen as unknown as {
+      identity?: { appearanceSeed?: number };
+      personality?: CitizenPersonality | null;
+    };
+    return {
+      needs: agent.citizen.needs as Record<NeedKey, number>,
+      personality: extended.personality ?? null,
+      homeBuildingId: agent.citizen.homeBuildingId,
+      workBuildingId: agent.citizen.workBuildingId,
+      money: agent.citizen.money.amount,
+      candidates: this.candidateViews,
+      seed: extended.identity?.appearanceSeed ?? 0,
+      decisionIndex: agent.decisionIndex,
+    };
+  }
+
+  /** Advances one agent's needs by its own simulated seconds. */
+  private advanceNeeds(agent: Agent, dt: number): void {
+    const next = accumulateNeeds(
+      agent.citizen.needs as Record<NeedKey, number>,
+      dt,
+      DEFAULT_NEED_CONFIG
+    );
+    this.writeNeeds(agent, next);
+  }
+
+  /**
+   * Applies the arriving agent's chosen activity relief once, at the venue:
+   * each relieved need drops by the catalog amount, clamped at its lower
+   * bound, so completing an eat always lowers hunger below where it stood
+   * before the trip.
+   */
+  private completeActivity(agent: Agent): void {
+    const activityId = agent.activeActivityId;
+    if (activityId === null) {
+      return;
+    }
+    const relieves = getActivity(activityId).relieves;
+    const current = agent.citizen.needs as Record<NeedKey, number>;
+    const next = { ...current };
+    for (const [key, amount] of Object.entries(relieves)) {
+      if (amount === undefined) {
+        continue;
+      }
+      const needKey = key as NeedKey;
+      next[needKey] = Math.max(
+        DEFAULT_NEED_CONFIG[needKey].lower,
+        current[needKey] - amount
+      );
+    }
+    this.writeNeeds(agent, next);
+    agent.activeActivityId = null;
+    const mutable = agent.citizen as unknown as {
+      currentActivity: string | null;
+    };
+    mutable.currentActivity = "idle";
+  }
+
+  /** Stores one accumulated record in both of the citizen's need views. */
+  private writeNeeds(agent: Agent, next: Record<NeedKey, number>): void {
+    // The citizen carries two need stores — the frozen interface's record
+    // and the typed view downstream modules read — and both must always
+    // show the same values; replacing them together keeps that invariant.
+    const mutable = agent.citizen as unknown as {
+      needs: Record<string, number>;
+      typedNeeds: CitizenNeeds;
+    };
+    mutable.needs = { ...next } as Record<string, number>;
+    mutable.typedNeeds = { ...next } as CitizenNeeds;
   }
 
   /**
@@ -664,6 +889,29 @@ function hashText(text: string): number {
     hash = Math.imul(hash, 0x01000193);
   }
   return hash >>> 0;
+}
+
+/**
+ * Maps a generated placement kind onto the coarse host category the
+ * activity catalog matches ("residential", "commercial", "industrial",
+ * "civic"). Unrefined kinds keep their own name; anything else reads as
+ * civic so every building stays a plausible venue.
+ */
+function hostCategory(type: string): string {
+  switch (type) {
+    case "house":
+      return "residential";
+    case "restaurant":
+    case "grocery":
+    case "office":
+      return "commercial";
+    case "factory":
+    case "warehouse":
+    case "waste":
+      return "industrial";
+    default:
+      return "civic";
+  }
 }
 
 /** Appends one entry and drops the oldest once the bound is exceeded. */
