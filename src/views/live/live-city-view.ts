@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { createScene } from "../../render/scene.js";
 import { DayNightSystem } from "../../render/daynight/daynight.js";
 import { CameraSuite } from "../../render/cameras/index.js";
+import { AtmosphereSystem } from "../../render/atmosphere/index.js";
 import type { LiveWorld } from "../../sim/live-world.js";
 import { ActivityHistoryTracker } from "../../sim/history/index.js";
 import { RenderStateGate } from "../../render/adaptive/index.js";
@@ -169,6 +170,17 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
   rig.setVehiclePositionProvider((id) =>
     world.vehicleSystem.renderPosition(id, renderInterpAlpha)
   );
+
+  // Atmospheric depth for the diorama look: distance fog synced to the
+  // day/night sky each frame, plus ambient occlusion through one subtle post
+  // chain. The chain exists only while the frame budget holds full detail;
+  // reduced and minimal levels draw plain so slow hardware never pays for
+  // post-processing.
+  const atmosphere = new AtmosphereSystem({
+    renderer,
+    scene: objects.scene,
+    camera: rig.camera,
+  });
 
   // Day/night cycle: one in-world day every two real minutes, starting in the
   // afternoon so the first view is daylight and night arrives shortly after.
@@ -573,6 +585,7 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
     const height = window.innerHeight;
     renderer.setSize(width, height);
     rig.resize(width, height);
+    atmosphere.resize();
   });
 
   // Collapses bursts of simulation ticks into one render pass: when catch-up
@@ -600,13 +613,17 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
     // current hour from here for traffic demand, so the hour must not lag
     // behind the tick. Paused or sped-up time is decided inside the controls.
     const ticksFired = controls.advance(elapsed);
-    dayNight.apply(objects.scene, objects.lights);
+    const dayNightState = dayNight.apply(objects.scene, objects.lights);
+    // Fog reads the same instant the sky was written from, so horizon and
+    // background can never drift apart within a frame.
+    atmosphere.apply(dayNightState);
 
     // Apply the governor's adaptive level: refresh decision cadence when the
     // level changed, then draw the crowd at that level's detail.
     const level = frameBudget.level;
     if (level !== appliedLevel) {
       appliedLevel = level;
+      atmosphere.setAdaptiveLevel(level);
       world.populationSim.setDecisionInterval(
         DECISION_INTERVAL_BY_LEVEL[level]
       );
@@ -669,8 +686,9 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
     // Keep the selection ring anchored to the tracked entity's live position.
     selectionHighlight.sync();
 
-    // Render the scene using the rig's camera.
-    renderer.render(objects.scene, rig.camera);
+    // Render the scene using the rig's camera, through the atmosphere's
+    // post chain at full detail and plain otherwise.
+    atmosphere.render();
 
     // Feed the observed frame pacing back into the governor and refresh the
     // opt-in readout twice a second.
