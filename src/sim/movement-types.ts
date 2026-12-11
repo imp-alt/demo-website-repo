@@ -18,5 +18,15 @@ export interface MovementState {
   walkSpeed: number;
 }
 
-/** Default walk speed in world units per second. */
+/** Default walk speed in world units per simulated second. */
 export const WALK_SPEED = 1.5;
+
+/**
+ * Walk speed for generated-city journeys, in world units per simulated
+ * second. Home→work paths on the scale city run ~300 world units at the
+ * median, so at 10 u/s a typical journey lasts tens of simulated seconds —
+ * a small fraction of the documented sim-day (see the time model in
+ * src/sim/live-world.ts) instead of spanning it. Movement stays continuous:
+ * this budget is consumed along path segments, never jumped.
+ */
+export const CITY_WALK_SPEED = 10;

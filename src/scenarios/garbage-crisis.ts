@@ -6,11 +6,11 @@ import type { Scenario } from "./types.js";
 const START_HOUR = 9;
 
 // Sixty simulated seconds: thirty of accumulating filth, thirty of recovery.
-const TICK_BUDGET = 600;
+const TICK_BUDGET = 120;
 
 /** Ticks between readings, and the tick the collection crews clear out. */
-const SAMPLE_INTERVAL_TICKS = 50;
-const CLEANUP_AT_TICK = 300;
+const SAMPLE_INTERVAL_TICKS = 10;
+const CLEANUP_AT_TICK = 60;
 
 /** Units dumped into every container when the crisis opens. */
 const DEPOSIT_UNITS_PER_CONTAINER = 1;

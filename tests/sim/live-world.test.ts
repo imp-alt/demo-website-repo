@@ -37,7 +37,9 @@ describe("live world assembly", () => {
   it("assembles the seeded population, shuttles, and any bus route", () => {
     const world = makeWorld();
     expect(world.scaleWorld.citizens.length).toBe(POPULATION);
-    expect(world.tickSeconds).toBeCloseTo(0.1);
+    // The documented time model: every tick advances half a simulated second
+    // (see LIVE_TICK_SECONDS in src/sim/live-world.ts).
+    expect(world.tickSeconds).toBeCloseTo(0.5);
 
     const vehicleIds = world.vehicleSystem.listVehicleIds();
     expect(vehicleIds).toContain("vehicle-delivery");

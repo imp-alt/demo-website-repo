@@ -35,9 +35,15 @@ fires discrete ticks at a configured rate, supports pause / resume / step for
 deterministic stepping, and carries a monotonically increasing tick counter,
 which makes every run reproducible given the same sequence of update calls.
 
-The live world builds its clock at **10 ticks per second** (`TICK_RATE_HZ = 10`
-in `src/sim/live-world.ts`), so one tick advances simulated time by 0.1 s and
-one simulated minute takes six wall-clock seconds at 1× speed. Ticks fire only
+The live world builds its clock at **2 ticks per second** (`TICK_RATE_HZ = 2`
+in `src/sim/live-world.ts`), and every tick advances simulated time by
+`LIVE_TICK_SECONDS = 0.5 s`, so one simulated second elapses per real second
+at 1× speed. A simulated day spans `SIM_DAY_SECONDS = 240` simulated seconds
+and plays out in four real minutes (`REAL_SECONDS_PER_SIM_DAY`), keeping a
+citizen's full daily life cycle observable in one sitting. Generated-city
+journeys walk at `CITY_WALK_SPEED = 10` world units per simulated second, so
+a median home→work trip lasts tens of simulated seconds — a small fraction of
+the day instead of spanning it. Ticks fire only
 while the consuming view advances the clock; a paused clock steps nothing, and
 single-step drives exactly one tick. Speed controls scale the frame time fed to
 the clock from `src/ui/controls`, which gates but never owns simulation state.
@@ -111,7 +117,8 @@ journey loop: each idle citizen, once its dwell has elapsed and its decision is
 due, rolls a journey kind — biased toward home and work, otherwise an errand
 targeted at a nearby building entrance found through the spatial grid — paths
 from the nearest navigation node to the target's entry node, and walks the path
-at `WALK_SPEED`. Arrivals are recorded, dwell resets randomly, and the citizen
+at the walk speed its assembly configured (the live world passes
+`CITY_WALK_SPEED`). Arrivals are recorded, dwell resets randomly, and the citizen
 decides again.
 
 Both journals are bounded and read-only to consumers: `journeysOf` (committed

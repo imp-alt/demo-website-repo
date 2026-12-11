@@ -7,10 +7,10 @@ import type { Scenario } from "./types.js";
 const START_HOUR = 11;
 
 // The run spans 11:00 → 14:00, closing as afternoon trade settles in.
-const TICK_BUDGET = 150;
+const TICK_BUDGET = 60;
 
 // Half-hourly samples: one arrival-journal window per sample.
-const SAMPLE_INTERVAL_TICKS = 25;
+const SAMPLE_INTERVAL_TICKS = 10;
 
 /**
  * Lunch Break: pins the clock an hour before noon and watches the city's

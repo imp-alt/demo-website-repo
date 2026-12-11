@@ -3,7 +3,10 @@ import { createScene } from "../../render/scene.js";
 import { DayNightSystem } from "../../render/daynight/daynight.js";
 import { CameraSuite } from "../../render/cameras/index.js";
 import { AtmosphereSystem } from "../../render/atmosphere/index.js";
-import type { LiveWorld } from "../../sim/live-world.js";
+import {
+  REAL_SECONDS_PER_SIM_DAY,
+  type LiveWorld,
+} from "../../sim/live-world.js";
 import { ActivityHistoryTracker } from "../../sim/history/index.js";
 import { RenderStateGate } from "../../render/adaptive/index.js";
 import {
@@ -184,9 +187,13 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
     camera: rig.camera,
   });
 
-  // Day/night cycle: one in-world day every two real minutes, starting in the
-  // afternoon so the first view is daylight and night arrives shortly after.
-  const dayNight = new DayNightSystem({ secondsPerDay: 120, startHour: 14 });
+  // Day/night cycle: one in-world day every four real minutes — the live
+  // world's simulated day — starting in the afternoon so the first view is
+  // daylight and night arrives shortly after.
+  const dayNight = new DayNightSystem({
+    secondsPerDay: REAL_SECONDS_PER_SIM_DAY,
+    startHour: 14,
+  });
 
   // One registered handler drives the whole simulation per tick: citizens
   // step, traffic reads the current hour, vehicles and transit advance.

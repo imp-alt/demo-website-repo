@@ -8,7 +8,7 @@ import type { Scenario } from "./types.js";
 const START_HOUR = 17.5;
 
 // Six simulated hours: the evening peak drains and the night settles in.
-const TICK_BUDGET = 300;
+const TICK_BUDGET = 120;
 
 // Hour marks across the wind-down: window close, dusk, closing time, late night.
 const WINDOW_CLOSES = 18;

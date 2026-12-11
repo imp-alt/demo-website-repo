@@ -8,7 +8,8 @@ import {
 } from "../../src/sim/population.js";
 import { createLiveWorld } from "../../src/sim/live-world.js";
 
-/** Simulated seconds per tick; the live-world clock runs at 10 Hz. */
+/** Simulated seconds per tick for the ungated core harness below; the
+ * assembled live-world harness steps with the world's own tick interval. */
 const DT = 0.1;
 
 /** Untimed ticks that absorb JIT warm-up before the measured window. */

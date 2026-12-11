@@ -5,8 +5,9 @@ import type { Scenario } from "./types.js";
 /** Half an hour before the 7–9 morning window opens. */
 const START_HOUR = 6.5;
 
-// The run ends at 10:00, past both the window's close and its decay.
-const TICK_BUDGET = 175;
+// The run ends at 10:00, past both the window's close and its decay:
+// 3.5 in-world hours at the scenario clock's hours-per-tick.
+const TICK_BUDGET = 70;
 
 // Half-hourly readings across the window: inside it, at its edges, and
 // after it, so the rise and the fall are both on the timeline.

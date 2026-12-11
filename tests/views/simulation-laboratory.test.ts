@@ -185,12 +185,13 @@ describe("scenario controls over the shared clock", () => {
     const slow = new SimulationLaboratoryDriver(world);
     try {
       const before = world.clock.currentTick;
-      // One tick interval of real time at ×1 lands exactly one tick.
-      slow.advanceFrame(0.1);
+      // One tick interval of real time at ×1 lands exactly one tick: the
+      // live world's documented per-tick span.
+      slow.advanceFrame(world.tickSeconds);
       expect(world.clock.currentTick).toBe(before + 1);
 
       slow.setSpeed(4);
-      slow.advanceFrame(0.1);
+      slow.advanceFrame(world.tickSeconds);
       expect(world.clock.currentTick).toBe(before + 5);
       expect(slow.speed).toBe(4);
     } finally {

@@ -8,11 +8,11 @@ const START_HOUR = 8;
 
 // Forty simulated seconds: enough whole units are demanded during an outage
 // for unmet backlog and non-operational buildings to become unmistakable.
-const TICK_BUDGET = 400;
+const TICK_BUDGET = 80;
 
 /** Ticks between metric readings, and the tick the crew restores supply. */
-const SAMPLE_INTERVAL_TICKS = 50;
-const RESTORE_AT_TICK = 250;
+const SAMPLE_INTERVAL_TICKS = 10;
+const RESTORE_AT_TICK = 50;
 
 function gridLine(context: ScenarioContext): string {
   const network = context.world.utilityNetwork;

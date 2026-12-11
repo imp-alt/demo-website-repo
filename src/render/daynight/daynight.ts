@@ -142,7 +142,8 @@ export function computeDayNightState(timeOfDay: number): DayNightState {
 
 /** Options for the DayNightSystem. */
 export interface DayNightOptions {
-  /** Real seconds for one in-world day. Default 120 (two minutes). */
+  /** Real seconds for one in-world day. Default 240 (four minutes), the
+   * live world's simulated day at 1× speed. */
   readonly secondsPerDay?: number;
   /** Starting hour of day in [0, 24). Default 14 (afternoon). */
   readonly startHour?: number;
@@ -159,7 +160,7 @@ export class DayNightSystem {
   private readonly secondsPerDay: number;
 
   constructor(options: DayNightOptions = {}) {
-    this.secondsPerDay = options.secondsPerDay ?? 120;
+    this.secondsPerDay = options.secondsPerDay ?? 240;
     if (this.secondsPerDay <= 0) {
       throw new RangeError("secondsPerDay must be positive");
     }
