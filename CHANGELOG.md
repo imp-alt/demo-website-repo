@@ -10,6 +10,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The city can be trusted end to end: a headless integration suite proves the
+  interconnected scenarios hold together — citizens' needs drive real trips,
+  wages and purchases move money and stock exactly once, waste is generated and
+  collected or piled up when service fails, and saved worlds reload identically.
+
 - Citizens visibly walk — facing their direction of travel, leaning into the
   step with a small distance-driven bob — and settle upright when they stop,
   while delivery shuttles, waste trucks, and buses turn to face where they
