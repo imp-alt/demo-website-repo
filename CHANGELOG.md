@@ -10,12 +10,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Residents of the live city now feel time pass: hunger, thirst, energy,
+  hygiene, comfort, social, and leisure rise for every citizen as the
+  simulation runs, and once a need turns urgent the citizen sets out for a
+  restaurant, shop, home, or civic venue that relieves it — meals genuinely
+  quiet hunger instead of everyone reporting zero needs forever.
+
 - Switching views keeps the running city: a persistent view switcher moves
   between Live City, the observatories, the scenario catalog, and the five
   observer panels in-page over one shared world, so residents, positions, and
   progress survive every switch. `?view=` links keep working; unknown ids open
   Live City.
-
 - The city can be trusted end to end: a headless integration suite proves the
   interconnected scenarios hold together — citizens' needs drive real trips,
   wages and purchases move money and stock exactly once, waste is generated and

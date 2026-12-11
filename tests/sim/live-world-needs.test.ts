@@ -1,0 +1,277 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { clearPathCache } from "../../src/nav/pathfinding.js";
+import { createLiveWorld, type LiveWorld } from "../../src/sim/live-world.js";
+import type { NeedKey } from "../../src/sim/needs/types.js";
+
+/**
+ * The live world must actually run the needs engine: createLiveWorld +
+ * stepTick advance every citizen's seven needs, urgent needs steer the
+ * utility-AI decision to a relieving venue, completing that venue lowers
+ * the need, and identical runs stay deep-equal — needs included.
+ */
+
+const SEED = 424242;
+const POPULATION = 8;
+const CAMERA = { x: 0, y: 0, z: 0 };
+/** Simulation ticks per second of the live world. */
+const TICKS_PER_SECOND = 10;
+
+const NEED_KEYS: readonly NeedKey[] = [
+  "hunger",
+  "thirst",
+  "energy",
+  "hygiene",
+  "comfort",
+  "social",
+  "leisure",
+];
+
+/** The lowest need-rate crossing of the 0.15 decision threshold (thirst). */
+const THRESHOLD_SECONDS = 135;
+
+/** Simulated seconds for one need to fill completely at the default rate. */
+function needFullSeconds(key: NeedKey): number {
+  switch (key) {
+    case "hunger":
+      return 1200;
+    case "thirst":
+      return 900;
+    case "energy":
+      return 1500;
+    case "hygiene":
+      return 1800;
+    case "comfort":
+      return 2400;
+    case "social":
+      return 2000;
+    case "leisure":
+      return 1000;
+  }
+}
+
+/** Mean hunger across the population. */
+function meanHunger(world: LiveWorld): number {
+  return (
+    world.populationSim.citizens.reduce(
+      (sum, citizen) => sum + Number(citizen.needs.hunger),
+      0
+    ) / world.populationSim.size
+  );
+}
+
+beforeEach(() => {
+  // The path cache is process-global; a fresh graph must never inherit
+  // routes computed against a previous test's node ids.
+  clearPathCache();
+});
+
+function makeWorld(): LiveWorld {
+  return createLiveWorld({ seed: SEED, population: POPULATION });
+}
+
+/** One citizen's observable need state, for deterministic comparison. */
+function needsOf(citizenId: string, world: LiveWorld): unknown {
+  const citizen = world.populationSim.citizens.find((c) => c.id === citizenId);
+  if (citizen === undefined) {
+    throw new Error(`unknown citizen ${citizenId}`);
+  }
+  return {
+    needs: { ...citizen.needs },
+    typedNeeds: { ...citizen.typedNeeds },
+    money: { ...citizen.money },
+    currentActivity: citizen.currentActivity,
+  };
+}
+
+describe("live world needs accumulation", () => {
+  it("raises every need over a 30-sim-minute window when no relief occurs", () => {
+    const world = makeWorld();
+
+    // Phase A: the first two-plus minutes, before any need crosses the
+    // 0.15 decision threshold — relief cannot fire yet, so every need of
+    // every citizen must rise strictly with simulated time.
+    const quietTicks = Math.floor(THRESHOLD_SECONDS * 0.9 * TICKS_PER_SECOND);
+    let previous: Record<string, number>[] | null = null;
+    for (let tick = 1; tick <= quietTicks; tick++) {
+      world.stepTick(tick, 12, CAMERA);
+      if (tick % 100 === 0) {
+        const current = world.populationSim.citizens.map((citizen) => ({
+          ...citizen.needs,
+        })) as Record<string, number>[];
+        if (previous !== null) {
+          for (let i = 0; i < current.length; i++) {
+            for (const key of NEED_KEYS) {
+              expect(current[i][key]).toBeGreaterThan(previous[i][key]);
+            }
+          }
+        } else {
+          // First sample at t=10s: needs are off zero and track the
+          // configured rates times elapsed simulated seconds (the gate
+          // may hold a few banked seconds back, hence the tolerance).
+          for (const snapshot of current) {
+            for (const key of NEED_KEYS) {
+              expect(snapshot[key]).toBeGreaterThan(0);
+              expect(snapshot[key]).toBeCloseTo(
+                (1 / needFullSeconds(key)) * 10,
+                2
+              );
+            }
+          }
+        }
+        previous = current;
+      }
+    }
+    const hungerMeanEarly = meanHunger(world);
+
+    // Phase B: the full 30-sim-minute window. Needs keep climbing toward
+    // their bounds; sampling mid-window shows every need non-zero for
+    // every citizen well before the window ends.
+    const totalTicks = 30 * 60 * TICKS_PER_SECOND;
+    const midSamples = new Set([
+      5 * 60 * TICKS_PER_SECOND,
+      10 * 60 * TICKS_PER_SECOND,
+    ]);
+    for (let tick = quietTicks + 1; tick <= totalTicks; tick++) {
+      world.stepTick(tick, 12, CAMERA);
+      if (midSamples.has(tick)) {
+        for (const citizen of world.populationSim.citizens) {
+          for (const key of NEED_KEYS) {
+            expect(Number(citizen.needs[key])).toBeGreaterThan(0);
+          }
+        }
+      }
+    }
+
+    // The population-level hunger curve grew across the window: ten
+    // minutes in, the average citizen is markedly hungrier than at the
+    // pre-threshold mark. (Per-citizen curves sawtooth only where a
+    // relief trip completed.)
+    expect(meanHunger(world)).toBeGreaterThan(hungerMeanEarly * 2);
+  }, 120_000);
+});
+
+describe("live world need-driven decisions", () => {
+  /**
+   * Steps the live world until a citizen commits a need-driven eat trip
+   * (the decision layer's chosen activity rides on currentActivity) and
+   * reports the commit moment, the hunger at commit, and the destination.
+   */
+  function findEatCommit(
+    world: LiveWorld,
+    maxTicks: number
+  ): { citizenId: string; hungerAtCommit: number; destinationId: string } {
+    for (let tick = 1; tick <= maxTicks; tick++) {
+      world.stepTick(tick, 12, CAMERA);
+      for (const citizen of world.populationSim.citizens) {
+        if (citizen.currentActivity === "eat a meal") {
+          const intent = world.populationSim.intentOf(citizen.id);
+          if (intent?.destinationBuildingId == null) {
+            continue;
+          }
+          return {
+            citizenId: citizen.id,
+            hungerAtCommit: Number(citizen.needs.hunger),
+            destinationId: intent.destinationBuildingId,
+          };
+        }
+      }
+    }
+    throw new Error("no citizen chose to eat within the tick budget");
+  }
+
+  it("sends a hungry citizen to eat through the real decision path", () => {
+    const world = makeWorld();
+    const commit = findEatCommit(world, 10_000);
+
+    // The decision fired on genuine urgency: hunger had crossed the
+    // decision threshold when the trip was committed.
+    expect(commit.hungerAtCommit).toBeGreaterThanOrEqual(0.15);
+
+    // The destination genuinely hosts eating: a restaurant, grocery, or
+    // office (commercial venues) or a house (eating at home).
+    const destination = world.scaleWorld.buildings.find(
+      (building) => building.id === commit.destinationId
+    );
+    expect(destination).toBeDefined();
+    expect(["restaurant", "grocery", "office", "house"]).toContain(
+      destination!.type
+    );
+
+    // The commitment is observable in the journey journal too.
+    const journaled = world.populationSim
+      .journeysOf(commit.citizenId)
+      .some(
+        (journey) =>
+          journey.kind === "errand" &&
+          journey.destinationBuildingId === commit.destinationId
+      );
+    expect(journaled).toBe(true);
+  }, 120_000);
+
+  it("relieves hunger end to end: completing the eat drops it below the pre-trip value", () => {
+    const world = makeWorld();
+    const commit = findEatCommit(world, 10_000);
+    const before = needsOf(commit.citizenId, world);
+
+    // Walk until the eat trip completes and the label clears.
+    let relieved = false;
+    for (let tick = 0; tick < 30_000; tick++) {
+      world.stepTick(10_000 + tick, 12, CAMERA);
+      const citizen = world.populationSim.citizens.find(
+        (c) => c.id === commit.citizenId
+      )!;
+      if (citizen.currentActivity !== "eat a meal") {
+        relieved = true;
+        break;
+      }
+    }
+    expect(relieved).toBe(true);
+
+    const after = needsOf(commit.citizenId, world) as {
+      needs: Record<string, number>;
+      typedNeeds: Record<string, number>;
+    };
+    // Completing the meal lowered hunger below where the trip stood at
+    // commit, and both need stores agree.
+    expect(after.needs.hunger).toBeLessThan(Number(before.needs.hunger));
+    expect(after.typedNeeds.hunger).toBe(after.needs.hunger);
+  }, 180_000);
+});
+
+describe("live world needs determinism", () => {
+  it("two same-seed runs deep-equal through a need-driven stretch", () => {
+    // Enough ticks for needs to cross thresholds and for decisions to fork
+    // journeys apart from the pristine start, so the comparison exercises
+    // accumulated state, not just spawn state.
+    const TICKS = 4_000;
+    const first = makeWorld();
+    const second = makeWorld();
+
+    const snapshotOf = (world: LiveWorld): unknown => ({
+      citizens: world.populationSim.citizens.map((citizen) => ({
+        id: citizen.id,
+        position: { ...citizen.position },
+        needs: { ...citizen.needs },
+        typedNeeds: { ...citizen.typedNeeds },
+        money: { ...citizen.money },
+        currentActivity: citizen.currentActivity,
+        journeys: world.populationSim.journeysOf(citizen.id),
+        arrivals: world.populationSim.arrivalsOf(citizen.id),
+      })),
+    });
+
+    for (let tick = 1; tick <= TICKS; tick++) {
+      const hourOfDay = 8 + ((tick * 0.1) % 24);
+      first.stepTick(tick, hourOfDay, CAMERA);
+      second.stepTick(tick, hourOfDay, CAMERA);
+    }
+
+    expect(snapshotOf(first)).toEqual(snapshotOf(second));
+    // And the compared state genuinely moved off the all-zeros spawn.
+    const hunger = first.populationSim.citizens.reduce(
+      (sum, citizen) => sum + Number(citizen.needs.hunger),
+      0
+    );
+    expect(hunger).toBeGreaterThan(0);
+  }, 120_000);
+});

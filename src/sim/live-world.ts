@@ -103,10 +103,10 @@ export interface LiveWorld {
   recordFrameTime(scaledSeconds: number): void;
   /**
    * Runs one full simulation tick in order: adaptive distance refresh,
-   * citizen stepping, traffic hour feed, vehicle advance with arrival
-   * turnaround, transit advance, then the cleanliness and utility systems
-   * whose state the simulation overlays read. Callers register this on the
-   * clock.
+   * citizen stepping with needs accumulation, traffic hour feed, vehicle
+   * advance with arrival turnaround, transit advance, then the cleanliness
+   * and utility systems whose state the simulation overlays read. Callers
+   * register this on the clock.
    */
   stepTick(tick: number, hourOfDay: number, cameraPosition: Position): void;
 }
@@ -257,9 +257,10 @@ export function createLiveWorld(options: CreateLiveWorldOptions): LiveWorld {
     if (tick % ADAPTIVE_DISTANCE_REFRESH_TICKS === 0) {
       feedAdaptiveDistances(cameraPosition);
     }
-    // Step every citizen one fixed interval; decisions inside are staggered by
-    // the scheduler so no single tick replans the whole population, and the
-    // distance band decides who actually runs this tick.
+    // Step every citizen one fixed interval — their needs accumulate with
+    // it; decisions inside are staggered by the scheduler so no single tick
+    // replans the whole population, and the distance band decides who
+    // actually runs this tick.
     populationSim.step(tickSeconds, tick);
 
     // Feed the traffic system the current hour of day so rush-hour demand
