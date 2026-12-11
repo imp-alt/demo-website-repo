@@ -10,6 +10,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Citizens visibly walk — facing their direction of travel, leaning into the
+  step with a small distance-driven bob — and settle upright when they stop,
+  while delivery shuttles, waste trucks, and buses turn to face where they
+  drive. Every animation follows simulation state: pausing the sim or standing
+  still freezes it, and reduced-motion settings keep citizens free of cyclic
+  motion.
+
 - Generated buildings show recognisable variety per kind: seeded rooftop
   plant — AC units, water tanks, antennas, solar arrays, vent domes,
   exhaust fans, dormers, and a civic cupola — projecting blade signage,

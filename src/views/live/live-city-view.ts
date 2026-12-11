@@ -44,6 +44,8 @@ import {
   type OverlayEntity,
 } from "../../render/overlays/index.js";
 import { roadSegmentKey } from "../../sim/traffic/index.js";
+import { headingYaw } from "../../render/animation/index.js";
+import type { Position } from "../../core/types/index.js";
 import { buildSceneContent, VEHICLE_MESH_Y_OFFSET } from "./scene-content.js";
 
 // The ground spans the generated city plus a margin beyond the outer ring.
@@ -597,6 +599,34 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
   // needs a refresh even on frames where no simulation tick landed.
   const lastCrowdCamera = new THREE.Vector3(Number.NaN, Number.NaN, Number.NaN);
 
+  // Reduced motion suppresses the cyclic gait poses (lean and bob); citizens
+  // and vehicles keep following simulated positions exactly, they just never
+  // cycle. Mirrors the static-equivalent contract the other views follow.
+  const animatePoses = !window.matchMedia("(prefers-reduced-motion: reduce)")
+    .matches;
+
+  // Last interpolated sample per vehicle/bus id: heading is derived from two
+  // consecutive rendered frames, so it tracks the same motion the eye sees —
+  // including congestion slowdowns — instead of snapping to sim-tick steps.
+  const headingSamples = new Map<string, Position>();
+
+  /** Turns a mesh toward its latest displacement; holds facing when still. */
+  function faceTowardsLastSample(
+    id: string,
+    mesh: THREE.Mesh,
+    position: Position
+  ): void {
+    const previous = headingSamples.get(id);
+    headingSamples.set(id, position);
+    if (previous === undefined) {
+      return;
+    }
+    const yaw = headingYaw(previous, position);
+    if (yaw !== null) {
+      mesh.rotation.y = yaw;
+    }
+  }
+
   // Animation loop: update simulation and render.
   let lastTime = performance.now();
 
@@ -638,7 +668,7 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
       frameGate.recordTicks(ticksFired) ||
       !cameraPosition.equals(lastCrowdCamera);
     if (crowdNeedsRefresh) {
-      crowd.update(rig.camera, appliedLevel);
+      crowd.update(rig.camera, appliedLevel, { animatePoses });
       frameGate.markRendered();
       lastCrowdCamera.copy(cameraPosition);
     }
@@ -663,6 +693,7 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
         position.y + VEHICLE_MESH_Y_OFFSET,
         position.z
       );
+      faceTowardsLastSample(id, mesh, position);
     }
 
     // Sync transit bus meshes the same way, from the transit system's
@@ -677,6 +708,7 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
         position.y + VEHICLE_MESH_Y_OFFSET,
         position.z
       );
+      faceTowardsLastSample(id, mesh, position);
     }
 
     // Advance the camera suite: mode transitions, orbit damping, and any
