@@ -1,5 +1,10 @@
 import * as THREE from "three";
-import type { BuildingPlacement } from "../world/generation/types.js";
+import type {
+  BuildingPlacement,
+  GeneratedDistrict,
+} from "../world/generation/types.js";
+import type { DistrictKind } from "../world/districts/types.js";
+import { addWorldDetailProps } from "../world/detail/index.js";
 import { BUILDING_WALL, BUILDING_ROOF } from "../render/palette.js";
 import { createHouse } from "./house.js";
 import { createHouseMesh } from "./house-geometry.js";
@@ -45,6 +50,26 @@ const FACTORY_RESOURCES: readonly ResourceId[] = [
   "food",
   "water",
 ];
+
+/**
+ * Fallback neighbourhood character for a placement whose district is not
+ * known: the kind each building family reads as at street level, used so
+ * environmental props still fit the surrounding streetscape.
+ */
+const FALLBACK_DISTRICT_KIND: Readonly<Record<string, DistrictKind>> = {
+  house: "residential",
+  restaurant: "commercial",
+  grocery: "commercial",
+  office: "commercial",
+  factory: "industrial",
+  warehouse: "industrial",
+  waste: "industrial",
+  recreation: "park",
+  school: "public",
+  medical: "public",
+  municipal: "public",
+  transit: "public",
+};
 
 /** FNV-1a-style 32-bit hash: seeds every derived choice from the placement id. */
 function hashText(text: string): number {
@@ -169,21 +194,29 @@ export function createPlacementMesh(placement: BuildingPlacement): THREE.Group {
   return group;
 }
 
-/** Applies the kind-specific seeded variation to a placement mesh. */
+/**
+ * Applies the kind-specific seeded variation to a placement mesh.
+ *
+ * @param mesh - The placement mesh to vary.
+ * @param placement - The placement whose kind selects the vary function.
+ * @param districtKind - The owning district's kind, when known; storefront
+ *   categories use it to enrich signage in commercial neighbourhoods.
+ */
 export function varyPlacementMesh(
   mesh: THREE.Group,
-  placement: BuildingPlacement
+  placement: BuildingPlacement,
+  districtKind?: DistrictKind
 ): void {
   const seed = hashText(placement.id);
   switch (placement.type) {
     case "house":
-      varyHouse(mesh, seed);
+      varyHouse(mesh, seed, districtKind);
       break;
     case "restaurant":
-      varyRestaurant(mesh, seed);
+      varyRestaurant(mesh, seed, districtKind);
       break;
     case "grocery":
-      varyGrocery(mesh, seed);
+      varyGrocery(mesh, seed, districtKind);
       break;
     case "office":
       varyOffice(mesh, seed);
@@ -220,17 +253,40 @@ export function varyPlacementMesh(
 /**
  * Builds every generated building and adds it to the scene under one group.
  * Per-mesh frustum culling stays on (the default), so off-screen buildings
- * cost no draw calls however many the city holds.
+ * cost no draw calls however many the city holds. Each varied building also
+ * gathers its district-aware storytelling props (see `src/world/detail`):
+ * the placement's own district kind drives them, falling back to the kind
+ * its building family reads as when the district table is unavailable.
+ *
+ * @param scene - The scene to add the buildings group to.
+ * @param placements - Every generated building placement.
+ * @param districts - The city's materialised districts, mapped id→kind;
+ *   optional, with a per-type fallback covering the gap.
+ * @returns The group holding every building mesh, named "generated-buildings".
  */
 export function addGeneratedBuildings(
   scene: THREE.Scene,
-  placements: readonly BuildingPlacement[]
+  placements: readonly BuildingPlacement[],
+  districts?: readonly GeneratedDistrict[]
 ): THREE.Group {
+  const kindById = new Map<string, DistrictKind>();
+  for (const district of districts ?? []) {
+    kindById.set(district.id, district.kind);
+  }
   const group = new THREE.Group();
   group.name = "generated-buildings";
   for (const placement of placements) {
+    const districtKind =
+      kindById.get(placement.districtId) ??
+      FALLBACK_DISTRICT_KIND[placement.type];
     const mesh = createPlacementMesh(placement);
-    varyPlacementMesh(mesh, placement);
+    varyPlacementMesh(mesh, placement, districtKind);
+    if (districtKind !== undefined) {
+      addWorldDetailProps(mesh, {
+        placementId: placement.id,
+        districtKind,
+      });
+    }
     group.add(mesh);
   }
   scene.add(group);

@@ -55,10 +55,13 @@ export function buildSceneContent(
   buildVegetation(scene, roadLayout, VEGETATION_SEED);
 
   // Every generated placement becomes its typed building entity mesh; seeds
-  // derive from placement ids, so one city always looks the same.
+  // derive from placement ids, so one city always looks the same. Districts
+  // travel alongside the placements so variation and environmental props can
+  // read each neighbourhood's kind.
   const buildingsGroup = addGeneratedBuildings(
     scene,
-    world.scaleWorld.city.buildings
+    world.scaleWorld.city.buildings,
+    world.scaleWorld.city.districts
   );
 
   // One box geometry and one material per vehicle purpose, shared by every

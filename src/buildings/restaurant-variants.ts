@@ -10,6 +10,9 @@ import {
   vegetationMaterial,
   roofMaterial,
 } from "../render/materials.js";
+import type { DistrictKind } from "../world/districts/types.js";
+import { stream, removeByPrefix } from "./variants/seeded.js";
+import { createBladeSign, warmSignClone } from "./variants/accessories.js";
 
 /** Awning colors the seed picks from (palette tokens). */
 const AWNING_COLORS = [BUILDING_ROOF, VEGETATION_FOLIAGE, ACCENT_SIGN];
@@ -27,12 +30,21 @@ const CANOPY_MATERIALS = [signMaterial, vegetationMaterial, roofMaterial];
  *   on the east side of the building.
  * - Signage width so signs aren't uniform.
  *
+ * A secondary stream (see `src/buildings/variants`) adds a projecting
+ * blade sign on a side wall, mounted more often in commercial districts.
+ *
  * The function mutates the group in place and returns it for chaining.
  *
  * @param mesh - The restaurant group to vary.
  * @param seed - The seed value for deterministic variation.
+ * @param districtKind - The owning district's kind, when known; commercial
+ *   neighbourhoods carry the blade sign more often.
  */
-export function varyRestaurant(mesh: THREE.Group, seed: number): THREE.Group {
+export function varyRestaurant(
+  mesh: THREE.Group,
+  seed: number,
+  districtKind?: DistrictKind
+): THREE.Group {
   const h = hashSeed(seed);
 
   // Body scale: vary width and depth between 0.85 and 1.15. Facade
@@ -79,6 +91,34 @@ export function varyRestaurant(mesh: THREE.Group, seed: number): THREE.Group {
   const sign = mesh.getObjectByName("restaurant-sign");
   if (sign) {
     sign.scale.x = 0.7 + ((h >> 20) % 50) / 100; // 0.7 to 1.19.
+  }
+
+  // Blade sign: a projecting panel on a side wall, hung high enough to
+  // clear the awning and the patio umbrellas. Commercial districts mount
+  // it two chances in three, elsewhere one.
+  const accent = stream(seed, 3);
+  removeByPrefix(mesh, "restaurant-blade");
+  const busy = districtKind === "commercial";
+  const wallsNode = mesh.getObjectByName("restaurant-walls");
+  if (
+    (accent & 3) < (busy ? 2 : 1) &&
+    wallsNode instanceof THREE.Mesh &&
+    wallsNode.geometry instanceof THREE.BoxGeometry
+  ) {
+    const { width, depth, height } = wallsNode.geometry.parameters;
+    const onEast = (accent >>> 2) & 1;
+    const blade = createBladeSign(
+      "restaurant-blade",
+      warmSignClone(((accent >>> 4) % 9) / 100)
+    );
+    blade.position.set(
+      (onEast ? 1 : -1) * (width / 2),
+      height / 2 - 0.8,
+      depth * (((accent >>> 6) % 5) / 10 - 0.2)
+    );
+    blade.rotation.y = onEast ? Math.PI / 2 : -Math.PI / 2;
+    // Seated on the walls mesh so the body scale carries the sign along.
+    wallsNode.add(blade);
   }
 
   return mesh;

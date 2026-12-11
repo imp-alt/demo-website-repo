@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { createTransitPost, createTransitBench } from "./transit-geometry.js";
 import { ACCENT_SIGN } from "../render/palette.js";
+import { stream, removeByPrefix } from "./variants/seeded.js";
+import { createKiosk } from "./variants/accessories.js";
 
 /**
  * Deterministically varies a transit facility mesh based on a seed.
@@ -12,6 +14,10 @@ import { ACCENT_SIGN } from "../render/palette.js";
  * - Bench count (1–3) under the canopy, rebuilt from the seed.
  * - Signage: hue shift within the warm range, or removal when the seed's
  *   sign bit selects absence.
+ *
+ * A secondary stream (see `src/buildings/variants`) tints the canopy
+ * slab a few percent lighter or darker between shelters and sometimes
+ * stands a poster kiosk beside the south-east entry.
  *
  * The function mutates the group in place and returns it for chaining.
  * The facility entity's `dimensions` describe the base mesh; after
@@ -108,6 +114,38 @@ export function varyTransitFacility(
       varied.color.setHSL((baseHue + hueShift) % 1.0, 0.85, 0.6);
       sign.material = varied;
     }
+  }
+
+  // Accent pass: canopy tint and entry kiosk derive from a secondary
+  // stream. Remove-then-rebuild keeps repeated variation stable.
+  const accent = stream(seed, 12);
+  removeByPrefix(body, "transit-kiosk");
+
+  const canopyMaterial = canopy?.material;
+  if (
+    canopy instanceof THREE.Mesh &&
+    canopyMaterial instanceof THREE.MeshStandardMaterial &&
+    body.userData["transit-tinted"] !== true
+  ) {
+    // Tint of a few percent lightness within the terracotta family; the
+    // userData flag keeps a second pass from compounding the shift.
+    const varied = canopyMaterial.clone();
+    const hsl = { h: 0, s: 0, l: 0 };
+    varied.color.getHSL(hsl);
+    varied.color.setHSL(
+      hsl.h,
+      hsl.s,
+      Math.min(1, Math.max(0, hsl.l + (((accent >>> 4) % 7) - 3) * 0.01))
+    );
+    canopy.material = varied;
+    body.userData["transit-tinted"] = true;
+  }
+
+  if ((accent >>> 1) & 1) {
+    const kiosk = createKiosk("transit-kiosk");
+    // Body-local coordinates: just past the stop pole by the entry.
+    kiosk.position.set(baseWidth / 2 + 1.9, 0, baseDepth / 2 + 0.2);
+    body.add(kiosk);
   }
 
   return mesh;
