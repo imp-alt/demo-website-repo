@@ -10,6 +10,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- A Transportation Center view shows how the city moves: the navigation
+  graph's nodes, edges, and drivable road segments; citywide traffic and
+  congestion with the worst-hit segments highlighted; every delivery and
+  waste shuttle's live route from its current position to its destination;
+  and public transit — stops, the bus route between them, buses with riders
+  aboard, and citizens' trips in progress.
+
 - The Buildings and Districts view reads the whole city one section at a
   time: pick a building to inspect its kind, district, capacity, who is at
   its door, and what its storage holds; scan every district's day-partitioned
