@@ -9,11 +9,13 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "test:e2e": "playwright test",
     "check": "prettier --check . && npm run build && html-validate dist/index.html && eslint src/",
     "format": "prettier --write ."
   },
   "devDependencies": {
     "@eslint/js": "^9.0.0",
+    "@playwright/test": "^1.66.0",
     "@types/three": "^0.187.0",
     "@typescript-eslint/eslint-plugin": "^8.74.0",
     "@typescript-eslint/parser": "^8.74.0",
