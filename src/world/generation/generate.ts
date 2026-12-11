@@ -2,6 +2,11 @@ import type { NavEdge, NavGraph, NavNode } from "../../nav/types.js";
 import { buildGraph, createBuildingEntryPoint } from "../../nav/builder.js";
 import { isDistrictKind } from "../districts/profiles.js";
 import { assignBlocksToDistricts } from "../districts/partition.js";
+import {
+  createFlatTerrain,
+  generateTerrain,
+  type TerrainData,
+} from "../terrain/index.js";
 import { createRng, type Rng } from "./rng.js";
 import {
   allowsPlacement,
@@ -48,6 +53,13 @@ export function generateCity(
 
   const rand = createRng(seed);
   const { grid, map } = definition;
+
+  // Terrain draws from its own labelled RNG streams, so enabling it never
+  // shifts the road/district/building sequence and layouts stay comparable.
+  const terrain: TerrainData =
+    definition.terrain?.kind === "generated"
+      ? generateTerrain(seed, { width: map.width, depth: map.depth })
+      : createFlatTerrain({ width: map.width, depth: map.depth });
 
   const lineX = roadLinePositions(
     grid.columns,
@@ -211,6 +223,7 @@ export function generateCity(
     blocks,
     districts,
     buildings,
+    terrain,
   };
 }
 
@@ -349,6 +362,17 @@ function validateDefinition(definition: WorldDefinition): void {
   if (!isNonEmptyArray(definition.districts)) {
     throw new Error(
       `World definition "${definition.id}" requires at least one district`
+    );
+  }
+  if (
+    definition.terrain !== undefined &&
+    definition.terrain.kind !== "flatlands" &&
+    definition.terrain.kind !== "generated"
+  ) {
+    throw new Error(
+      `World definition "${definition.id}" declares unknown terrain kind "${String(
+        (definition.terrain as { kind?: unknown }).kind
+      )}"`
     );
   }
   const seen = new Set<string>();

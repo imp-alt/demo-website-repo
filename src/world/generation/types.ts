@@ -1,6 +1,15 @@
 import type { Position } from "../../core/types/index.js";
 import type { NavEdge, NavNode } from "../../nav/types.js";
+import type { TerrainData } from "../terrain/types.js";
 import type { DistrictKind } from "../districts/types.js";
+
+/**
+ * Terrain style a definition asks for. Absent means `flatlands`, so
+ * definitions written before terrain existed keep generating the classic
+ * flat-grid world unchanged.
+ */
+export type TerrainDefinition =
+  { readonly kind: "flatlands" } | { readonly kind: "generated" };
 
 /**
  * The JSON-driven input to world generation. A definition describes the
@@ -33,6 +42,8 @@ export interface WorldDefinition {
   };
   /** Districts that blocks are assigned to, in definition order. */
   readonly districts: readonly DistrictDefinition[];
+  /** Terrain style; absent or "flatlands" keeps the flat classic world. */
+  readonly terrain?: TerrainDefinition;
 }
 
 /** One district declared by a world definition. */
@@ -115,4 +126,11 @@ export interface GeneratedCity {
   readonly districts: readonly GeneratedDistrict[];
   /** Building placements, ordered by block then by slot within the block. */
   readonly buildings: readonly BuildingPlacement[];
+  /**
+   * Elevation and biome data covering the map: generated hills, woods,
+   * plains, and rivers when the definition enables terrain, otherwise flat
+   * zero-elevation plains everywhere. Placements stay at y=0 until render
+   * and road cards lift them onto this surface.
+   */
+  readonly terrain: TerrainData;
 }
