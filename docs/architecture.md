@@ -40,6 +40,8 @@ runs client-side.
 | `src/sim/city`                    | City-scale integration: assembles the generated city — dozens of buildings, 100+ seeded citizens — and runs the needs, decision, travel, and occupancy-stay loop deterministically with district-hours gating; exposes read-only citizen, building, and activity state to the renderer; integrates existing subsystems rather than adding new mechanics |
 | `src/sim/adaptive`                | Distance-banded adaptive update cadence: maps caller-fed entity distances to per-band tick intervals with deterministic staggered phases, so distant entities update less often while the consumer flushes deferred time on due ticks; owns the policy, never the focus point or the clock                                                              |
 | `src/render/adaptive`             | Render-state coalescing: collapses bursts of simulation ticks into a single sync/render pass showing only the final state and counts the states it skipped, so high-speed catch-up never renders every intermediate one                                                                                                                                 |
+| `src/render/selection`            | Click-to-select over citizens and buildings: sub-threshold pointer clicks resolve the entity under the cursor (camera drags never select), a static ground ring highlights it, and selection changes notify subscribers; picking reads live sim positions only                                                                                          |
+| `src/ui/inspection`               | Contextual inspection panel for the selected entity: a read-only source maps live sim entities into the S6 inspection state shapes (inventory and schedule empty where no live subsystem tracks them) and renders who/where/what/why/needs/history, including the bounded per-citizen activity log; deep observatory views excluded                     |
 | `src/render/daynight`             | Time-of-day model and lighting/emissive transitions; owns nothing else                                                                                                                                                                                                                                                                                  |
 | `src/main.ts`                     | Three.js scene entry point and renderer integration                                                                                                                                                                                                                                                                                                     |
 
@@ -53,6 +55,8 @@ runs client-side.
 - **Sim** (future) depends on core types and nav; it owns the tick loop and
   event dispatch.
 - **Renderer** (main.ts) depends on all subsystems for scene construction.
+- **UI** (`src/ui`) reads simulation state only through the inspection source
+  in `src/ui/inspection`, never through sim internals.
 
 ## Build and deploy
 

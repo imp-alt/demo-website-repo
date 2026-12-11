@@ -10,6 +10,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Citizens and buildings can be clicked in the 3D city: the selected entity is
+  marked with a highlight ring, and an inspection panel shows who they are,
+  where they are, what they are doing, why, their needs, and their recent
+  activity history. Clicking empty space or Close clears the selection.
+
 - The city now has a camera suite: orbit, free-flight resting, street-level,
   and top-down views with smoothly eased transitions between them, plus
   citizen-following and vehicle-following cameras that stay anchored to the

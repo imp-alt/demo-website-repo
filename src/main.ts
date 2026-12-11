@@ -21,7 +21,20 @@ import type { VehiclePurpose } from "./sim/vehicles/index.js";
 import { TrafficSystem } from "./sim/traffic/index.js";
 import { TransitSystem } from "./sim/transit/index.js";
 import { AdaptiveUpdatePolicy } from "./sim/adaptive/index.js";
+import { ActivityHistoryTracker } from "./sim/history/index.js";
 import { RenderStateGate } from "./render/adaptive/index.js";
+import {
+  BUILDING_MARKER_RADIUS,
+  CITIZEN_MARKER_RADIUS,
+  SelectionController,
+  SelectionHighlight,
+  buildingIdByMeshName,
+} from "./render/selection/index.js";
+import {
+  InspectionPanel,
+  buildInspectionPanel,
+  createInspectionSource,
+} from "./ui/inspection/index.js";
 import { FrameBudget, type AdaptiveLevel } from "./render/perf/frame-budget.js";
 import type { Position } from "./core/types/index.js";
 import {
@@ -191,7 +204,10 @@ buildVegetation(objects.scene, roadLayout, VEGETATION_SEED);
 
 // Every generated placement becomes its typed building entity mesh; seeds
 // derive from placement ids, so one city always looks the same.
-addGeneratedBuildings(objects.scene, scaleWorld.city.buildings);
+const buildingsGroup = addGeneratedBuildings(
+  objects.scene,
+  scaleWorld.city.buildings
+);
 
 // One box geometry and one material per vehicle purpose, shared by every
 // vehicle and bus mesh: the bodies are identical shapes differing only by
@@ -328,6 +344,93 @@ rig.setVehiclePositionProvider((id) =>
 // afternoon so the first view is daylight and night arrives shortly after.
 const dayNight = new DayNightSystem({ secondsPerDay: 120, startHour: 14 });
 
+// --- Selection & inspection --------------------------------------------------
+// Click-to-select over citizens and buildings: a press-release that barely
+// moved resolves the entity under the cursor (camera drags never select), a
+// ground ring highlights it, and the panel reads state through the S6
+// inspection source — never through sim internals.
+const activityHistory = new ActivityHistoryTracker();
+const inspectionSource = createInspectionSource({
+  citizens: scaleWorld.citizens,
+  buildings: scaleWorld.buildings,
+  history: activityHistory,
+  context: () => ({
+    tick: clock.currentTick,
+    tickRate: clock.tickRate,
+    clockState: clock.state,
+    hourOfDay: dayNight.hour,
+  }),
+});
+const selectionHighlight = new SelectionHighlight(objects.scene);
+const selectionPanel = new InspectionPanel({
+  onClose: () => {
+    selectionController.clear();
+  },
+});
+const selectionController = new SelectionController({
+  domElement: renderer.domElement,
+  camera: rig.camera,
+  citizens: scaleWorld.citizens,
+  buildingsGroup,
+  buildingIdByName: buildingIdByMeshName(scaleWorld.city.buildings),
+  onSelectionChange: applyInspection,
+});
+
+// Repoints highlight and panel at the current selection; a null selection
+// hides both. Reads fresh state on every call so open panels stay live.
+function applyInspection(): void {
+  const selection = selectionController.selection;
+  if (selection === null) {
+    selectionHighlight.clear();
+    selectionPanel.render(null);
+    return;
+  }
+  if (selection.kind === "citizen") {
+    const state = inspectionSource.getCitizenState(selection.id);
+    if (state === null) {
+      selectionHighlight.clear();
+      selectionPanel.render(null);
+      return;
+    }
+    selectionHighlight.show(
+      () => citizensById.get(selection.id)?.position ?? null,
+      CITIZEN_MARKER_RADIUS
+    );
+    selectionPanel.render(
+      buildInspectionPanel(
+        {
+          kind: "citizen",
+          state,
+          history: inspectionSource.getCitizenHistory(selection.id),
+        },
+        inspectionSource.getContext()
+      )
+    );
+    return;
+  }
+  const state = inspectionSource.getBuildingState(selection.id);
+  if (state === null) {
+    selectionHighlight.clear();
+    selectionPanel.render(null);
+    return;
+  }
+  selectionHighlight.show(() => state.position, BUILDING_MARKER_RADIUS);
+  selectionPanel.render(
+    buildInspectionPanel(
+      { kind: "building", state },
+      inspectionSource.getContext()
+    )
+  );
+}
+
+// Citizens walk and clocks advance between clicks; refresh an open panel
+// twice a second so its values track the simulation.
+window.setInterval(() => {
+  if (selectionController.selection !== null) {
+    applyInspection();
+  }
+}, 500);
+
 // Start the simulation clock.
 clock.resume();
 
@@ -428,6 +531,9 @@ function animate(): void {
   // Advance the camera suite: mode transitions, orbit damping, and any
   // active follow chase.
   rig.update(elapsed);
+
+  // Keep the selection ring anchored to the tracked entity's live position.
+  selectionHighlight.sync();
 
   // Render the scene using the rig's camera.
   renderer.render(objects.scene, rig.camera);
