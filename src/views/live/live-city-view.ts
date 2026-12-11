@@ -1,0 +1,532 @@
+import * as THREE from "three";
+import { createScene } from "../../render/scene.js";
+import { DayNightSystem } from "../../render/daynight/daynight.js";
+import { CameraSuite } from "../../render/cameras/index.js";
+import type { LiveWorld } from "../../sim/live-world.js";
+import { ActivityHistoryTracker } from "../../sim/history/index.js";
+import { RenderStateGate } from "../../render/adaptive/index.js";
+import {
+  SimulationControls,
+  createControlsPanel,
+} from "../../ui/controls/index.js";
+import {
+  applyParams,
+  buildWorldSnapshot,
+  clearWorldParams,
+  createPersistencePanel,
+  type PanelOutcome,
+} from "../../ui/persistence/index.js";
+import {
+  DEFAULT_SCALE_POPULATION,
+  DEFAULT_SCALE_SEED,
+} from "../../sim/population.js";
+import { clear, load, save, type URLState } from "../../persist/index.js";
+import {
+  BUILDING_MARKER_RADIUS,
+  CITIZEN_MARKER_RADIUS,
+  SelectionController,
+  SelectionHighlight,
+  buildingIdByMeshName,
+} from "../../render/selection/index.js";
+import {
+  InspectionPanel,
+  buildInspectionPanel,
+  createInspectionSource,
+} from "../../ui/inspection/index.js";
+import {
+  FrameBudget,
+  type AdaptiveLevel,
+} from "../../render/perf/frame-budget.js";
+import { buildSceneContent, VEHICLE_MESH_Y_OFFSET } from "./scene-content.js";
+
+// The ground spans the generated city plus a margin beyond the outer ring.
+const GROUND_MARGIN = 80;
+
+// A backgrounded tab returns one huge elapsed gap; clamping it keeps the
+// fixed-tick clock from firing a catch-up storm of full-population steps.
+const MAX_FRAME_SECONDS = 0.25;
+
+// Decision cadence per adaptive level: long frames stretch it so the
+// population replans less often, recovered frames restore the dense cadence.
+const DECISION_INTERVAL_BY_LEVEL: Record<AdaptiveLevel, number> = {
+  full: 12,
+  reduced: 24,
+  minimal: 48,
+};
+
+// Keeps the address bar a faithful share of what is on screen without
+// rewriting history every frame: about one sync per second plus one on any
+// control change.
+const URL_SYNC_INTERVAL_MS = 1000;
+
+// Citizens walk and clocks advance between clicks; an open panel refreshes
+// twice a second so its values track the simulation.
+const INSPECTION_REFRESH_INTERVAL_MS = 500;
+
+export interface LiveCityViewOptions {
+  /** The shared assembled world this view renders and observes. */
+  readonly world: LiveWorld;
+  /** Seed the world was generated from; part of every shareable link. */
+  readonly seed: number;
+  /** Resident count of the world; part of every shareable link. */
+  readonly population: number;
+  /** Parsed URL parameters restoring speed, pause, and camera pose. */
+  readonly urlState: URLState;
+}
+
+/** A mounted Live City view; start() begins the render loop. */
+export interface LiveCityView {
+  start(): void;
+}
+
+/**
+ * Creates the Live City view: renderer and scene content for the shared
+ * world, the camera suite, day/night cycle, simulation controls, persistence
+ * panel, click-to-select inspection, and the adaptive frame loop that keeps
+ * render state and simulation truth consistent. Builds all DOM synchronously;
+ * call start() to run the animation loop.
+ */
+export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
+  const { world, seed, population, urlState } = options;
+  const scaleWorld = world.scaleWorld;
+
+  // --- Renderer ----------------------------------------------------------------
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  document.body.appendChild(renderer.domElement);
+
+  const groundExtent =
+    Math.max(scaleWorld.city.map.width, scaleWorld.city.map.depth) +
+    GROUND_MARGIN;
+  const objects = createScene(renderer, { groundSize: groundExtent });
+
+  // Roads, furniture, vegetation, buildings, vehicles, buses, and crowd.
+  const { buildingsGroup, crowd, vehicleMeshes, busMeshes } = buildSceneContent(
+    objects.scene,
+    world
+  );
+
+  // --- Adaptive detail ----------------------------------------------------------
+  // The crowd draws through one instanced batch gated by distance band,
+  // frustum, and the frame budget's adaptive level; the level also stretches
+  // decision cadence when frames run long and restores it when they recover.
+  const frameBudget = new FrameBudget();
+  let appliedLevel: AdaptiveLevel = "full";
+
+  // Opt-in performance readout (?perf=1); decorative, so it never alters the
+  // accessible name or text of page content.
+  const showPerfOverlay = new URLSearchParams(window.location.search).has(
+    "perf"
+  );
+  let perfOverlay: HTMLDivElement | null = null;
+  if (showPerfOverlay) {
+    perfOverlay = document.createElement("div");
+    perfOverlay.setAttribute("aria-hidden", "true");
+    perfOverlay.style.cssText = [
+      "position:fixed",
+      "top:8px",
+      "left:8px",
+      "z-index:10",
+      "padding:6px 10px",
+      "border-radius:6px",
+      "background:rgba(0,0,0,0.55)",
+      "color:#ffffff",
+      "font:12px/1.4 monospace",
+      "pointer-events:none",
+      "white-space:pre",
+    ].join(";");
+    document.body.appendChild(perfOverlay);
+  }
+  let lastOverlayUpdateMs = 0;
+
+  // Create the camera suite; orbit over the whole city stays the start view.
+  const rig = new CameraSuite(renderer.domElement);
+
+  // Follow-mode position sources: citizens resolve through an id→citizen map,
+  // vehicles through the render system's tick-interpolated positions. The
+  // interpolated alpha refreshes every frame just before the camera advances,
+  // so a followed vehicle never steps between ticks.
+  const citizensById = new Map(
+    world.populationSim.citizens.map((citizen) => [citizen.id, citizen])
+  );
+  rig.setCitizenPositionProvider((id) => {
+    const citizen = citizensById.get(id);
+    return citizen ? citizen.position : null;
+  });
+  let renderInterpAlpha = 0;
+  rig.setVehiclePositionProvider((id) =>
+    world.vehicleSystem.renderPosition(id, renderInterpAlpha)
+  );
+
+  // Day/night cycle: one in-world day every two real minutes, starting in the
+  // afternoon so the first view is daylight and night arrives shortly after.
+  const dayNight = new DayNightSystem({ secondsPerDay: 120, startHour: 14 });
+
+  // One registered handler drives the whole simulation per tick: citizens
+  // step, traffic reads the current hour, vehicles and transit advance.
+  world.clock.onTick((tick) => {
+    world.stepTick(tick, dayNight.hour, rig.camera.position);
+  });
+
+  // Simulation controls gate and scale frame time for both the clock and the
+  // day/night cycle: pause/resume, speed presets, single-step while paused,
+  // and jump-to-time-of-day. The controls own no simulation state themselves;
+  // advance() resumes the clock as needed, so the view never calls resume
+  // directly.
+  const controls = new SimulationControls(world.clock, dayNight);
+  document.body.appendChild(createControlsPanel(controls));
+
+  // A shared link reproduces the session: speed and pause gate the clock and
+  // day/night system, and the camera pose is placed before the first frame.
+  if (
+    urlState.speed !== null &&
+    Number.isFinite(urlState.speed) &&
+    urlState.speed > 0
+  ) {
+    controls.setSpeed(urlState.speed);
+  }
+  if (urlState.paused === true) {
+    controls.pause();
+  }
+  if (urlState.cameraPosition !== null) {
+    rig.camera.position.set(
+      urlState.cameraPosition.x,
+      urlState.cameraPosition.y,
+      urlState.cameraPosition.z
+    );
+  }
+  if (urlState.cameraTarget !== null) {
+    rig.setFocus(urlState.cameraTarget);
+  }
+
+  // --- Persistence ---------------------------------------------------------------
+  // Save/load/reset route through src/persist over the live world. World
+  // switching regenerates deterministically from URL parameters and reloads,
+  // so a loaded world always matches its link exactly.
+  function goTo(search: string): void {
+    window.location.assign(
+      `${window.location.pathname}${search === "" ? "" : `?${search}`}`
+    );
+  }
+
+  function navigateWith(patch: Readonly<Record<string, string | null>>): void {
+    goTo(applyParams(window.location.search, patch));
+  }
+
+  function rounded(value: number): number {
+    return Number(value.toFixed(2));
+  }
+
+  // Keeps the address bar a faithful share of what is on screen: seed,
+  // population, speed, pause, and camera pose. Params this subsystem does not
+  // own (e.g. ?perf) survive every rewrite.
+  function syncAddressBar(): void {
+    const position = rig.camera.position;
+    const target = rig.getFocus();
+    const search = applyParams(window.location.search, {
+      seed: String(seed),
+      population: String(scaleWorld.citizens.length),
+      speed: String(controls.currentSpeed),
+      paused: controls.isPaused ? "1" : "0",
+      cx: String(rounded(position.x)),
+      cy: String(rounded(position.y)),
+      cz: String(rounded(position.z)),
+      tx: String(rounded(target.x)),
+      ty: String(rounded(target.y)),
+      tz: String(rounded(target.z)),
+    });
+    if (search !== window.location.search.slice(1)) {
+      history.replaceState(null, "", `${window.location.pathname}?${search}`);
+    }
+  }
+
+  let lastUrlSyncMs = 0;
+
+  document.body.appendChild(
+    createPersistencePanel(
+      {
+        save(): PanelOutcome {
+          const snapshot = buildWorldSnapshot({
+            seed,
+            cameraPosition: rig.camera.position,
+            cameraTarget: rig.getFocus(),
+            config: {
+              seed,
+              speed: controls.currentSpeed,
+              paused: controls.isPaused,
+            },
+            buildings: scaleWorld.buildings,
+            citizens: scaleWorld.citizens,
+            navGraph: scaleWorld.navGraph,
+          });
+          return save(snapshot)
+            ? { ok: true, message: "World saved." }
+            : {
+                ok: false,
+                message: "Saving failed: browser storage is unavailable.",
+              };
+        },
+        load(): PanelOutcome {
+          const snapshot = load();
+          if (snapshot === null) {
+            return {
+              ok: false,
+              message: "No saved world yet \u2014 press Save first.",
+            };
+          }
+          const camera = snapshot.camera;
+          navigateWith({
+            seed: String(snapshot.seed),
+            population: String(snapshot.citizens.length),
+            speed: String(snapshot.config.speed),
+            paused: snapshot.config.paused ? "1" : "0",
+            cx: String(rounded(camera.position.x)),
+            cy: String(rounded(camera.position.y)),
+            cz: String(rounded(camera.position.z)),
+            tx: String(rounded(camera.target.x)),
+            ty: String(rounded(camera.target.y)),
+            tz: String(rounded(camera.target.z)),
+          });
+          return { ok: true, message: "Restoring the saved world\u2026" };
+        },
+        reset(): PanelOutcome {
+          clear();
+          goTo(
+            applyParams(clearWorldParams(window.location.search), {
+              seed: String(DEFAULT_SCALE_SEED),
+              population: String(DEFAULT_SCALE_POPULATION),
+            })
+          );
+          return { ok: true, message: "Reset to the default city." };
+        },
+        regenerate(seed: number, population: number): PanelOutcome {
+          navigateWith({
+            seed: String(seed),
+            population: String(population),
+          });
+          return { ok: true, message: "Generating the new world\u2026" };
+        },
+      },
+      { seed, population }
+    )
+  );
+  controls.onChange(syncAddressBar);
+  syncAddressBar();
+
+  // --- Selection & inspection --------------------------------------------------
+  // Click-to-select over citizens and buildings: a press-release that barely
+  // moved resolves the entity under the cursor (camera drags never select), a
+  // ground ring highlights it, and the panel reads state through the S6
+  // inspection source — never through sim internals.
+  const activityHistory = new ActivityHistoryTracker();
+  const inspectionSource = createInspectionSource({
+    citizens: scaleWorld.citizens,
+    buildings: scaleWorld.buildings,
+    history: activityHistory,
+    context: () => ({
+      tick: world.clock.currentTick,
+      tickRate: world.clock.tickRate,
+      clockState: world.clock.state,
+      hourOfDay: dayNight.hour,
+    }),
+  });
+  const selectionHighlight = new SelectionHighlight(objects.scene);
+  const selectionPanel = new InspectionPanel({
+    onClose: () => {
+      selectionController.clear();
+    },
+  });
+  const selectionController = new SelectionController({
+    domElement: renderer.domElement,
+    camera: rig.camera,
+    citizens: scaleWorld.citizens,
+    buildingsGroup,
+    buildingIdByName: buildingIdByMeshName(scaleWorld.city.buildings),
+    onSelectionChange: applyInspection,
+  });
+
+  // Repoints highlight and panel at the current selection; a null selection
+  // hides both. Reads fresh state on every call so open panels stay live.
+  function applyInspection(): void {
+    const selection = selectionController.selection;
+    if (selection === null) {
+      selectionHighlight.clear();
+      selectionPanel.render(null);
+      return;
+    }
+    if (selection.kind === "citizen") {
+      const state = inspectionSource.getCitizenState(selection.id);
+      if (state === null) {
+        selectionHighlight.clear();
+        selectionPanel.render(null);
+        return;
+      }
+      selectionHighlight.show(
+        () => citizensById.get(selection.id)?.position ?? null,
+        CITIZEN_MARKER_RADIUS
+      );
+      selectionPanel.render(
+        buildInspectionPanel(
+          {
+            kind: "citizen",
+            state,
+            history: inspectionSource.getCitizenHistory(selection.id),
+          },
+          inspectionSource.getContext()
+        )
+      );
+      return;
+    }
+    const state = inspectionSource.getBuildingState(selection.id);
+    if (state === null) {
+      selectionHighlight.clear();
+      selectionPanel.render(null);
+      return;
+    }
+    selectionHighlight.show(() => state.position, BUILDING_MARKER_RADIUS);
+    selectionPanel.render(
+      buildInspectionPanel(
+        { kind: "building", state },
+        inspectionSource.getContext()
+      )
+    );
+  }
+
+  window.setInterval(() => {
+    if (selectionController.selection !== null) {
+      applyInspection();
+    }
+  }, INSPECTION_REFRESH_INTERVAL_MS);
+
+  // Handle window resize.
+  window.addEventListener("resize", () => {
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    renderer.setSize(width, height);
+    rig.resize(width, height);
+  });
+
+  // Collapses bursts of simulation ticks into one render pass: when catch-up
+  // ticks pile up between frames, only the final state is synced and drawn —
+  // never every intermediate one.
+  const frameGate = new RenderStateGate();
+
+  // Last camera position the crowd sweep reflected; an orbiting camera still
+  // needs a refresh even on frames where no simulation tick landed.
+  const lastCrowdCamera = new THREE.Vector3(Number.NaN, Number.NaN, Number.NaN);
+
+  // Animation loop: update simulation and render.
+  let lastTime = performance.now();
+
+  function animate(): void {
+    requestAnimationFrame(animate);
+
+    const currentTime = performance.now();
+    const rawElapsed = (currentTime - lastTime) / 1000; // Convert to seconds.
+    lastTime = currentTime;
+    const elapsed = Math.min(rawElapsed, MAX_FRAME_SECONDS);
+
+    // Advance and apply the day/night cycle (sky, lights, emissives) through
+    // the controls before the clock fires ticks: the tick handler reads the
+    // current hour from here for traffic demand, so the hour must not lag
+    // behind the tick. Paused or sped-up time is decided inside the controls.
+    const ticksFired = controls.advance(elapsed);
+    dayNight.apply(objects.scene, objects.lights);
+
+    // Apply the governor's adaptive level: refresh decision cadence when the
+    // level changed, then draw the crowd at that level's detail.
+    const level = frameBudget.level;
+    if (level !== appliedLevel) {
+      appliedLevel = level;
+      world.populationSim.setDecisionInterval(
+        DECISION_INTERVAL_BY_LEVEL[level]
+      );
+    }
+
+    // Sweep crowd instances only when something observable changed: a
+    // simulation tick landed or the camera moved. Catch-up ticks collapse
+    // into this single pass over the final state, and fully idle frames skip
+    // the sweep because instances already hold current truth.
+    const cameraPosition = rig.camera.position;
+    const crowdNeedsRefresh =
+      frameGate.recordTicks(ticksFired) ||
+      !cameraPosition.equals(lastCrowdCamera);
+    if (crowdNeedsRefresh) {
+      crowd.update(rig.camera, appliedLevel);
+      frameGate.markRendered();
+      lastCrowdCamera.copy(cameraPosition);
+    }
+
+    // Sync vehicle meshes with the fraction of the current tick interval
+    // already elapsed, blending each vehicle between its previous and
+    // current simulation-tick positions. Scaled elapsed keeps interpolation
+    // consistent with the speed multiplier the controls applied.
+    world.recordFrameTime(controls.scaledElapsed);
+    const vehicleAlpha = Math.min(
+      1,
+      world.secondsSinceTick / world.tickSeconds
+    );
+    renderInterpAlpha = vehicleAlpha;
+    for (const [id, mesh] of vehicleMeshes) {
+      const position = world.vehicleSystem.renderPosition(id, vehicleAlpha);
+      if (!position) {
+        continue;
+      }
+      mesh.position.set(
+        position.x,
+        position.y + VEHICLE_MESH_Y_OFFSET,
+        position.z
+      );
+    }
+
+    // Sync transit bus meshes the same way, from the transit system's
+    // interpolated positions.
+    for (const [id, mesh] of busMeshes) {
+      const position = world.transitSystem.renderPosition(id, vehicleAlpha);
+      if (!position) {
+        continue;
+      }
+      mesh.position.set(
+        position.x,
+        position.y + VEHICLE_MESH_Y_OFFSET,
+        position.z
+      );
+    }
+
+    // Advance the camera suite: mode transitions, orbit damping, and any
+    // active follow chase.
+    rig.update(elapsed);
+
+    // Keep the selection ring anchored to the tracked entity's live position.
+    selectionHighlight.sync();
+
+    // Render the scene using the rig's camera.
+    renderer.render(objects.scene, rig.camera);
+
+    // Feed the observed frame pacing back into the governor and refresh the
+    // opt-in readout twice a second.
+    frameBudget.recordFrame(Math.max(rawElapsed, 1e-6) * 1000);
+    // Refresh the shareable address bar about once a second so the link
+    // tracks the view without rewriting history every frame.
+    if (currentTime - lastUrlSyncMs >= URL_SYNC_INTERVAL_MS) {
+      lastUrlSyncMs = currentTime;
+      syncAddressBar();
+    }
+    if (perfOverlay !== null && currentTime - lastOverlayUpdateMs >= 500) {
+      lastOverlayUpdateMs = currentTime;
+      const fps = frameBudget.fps;
+      const fpsText = Number.isFinite(fps) ? fps.toFixed(0) : "--";
+      perfOverlay.textContent =
+        `${fpsText} FPS · ${frameBudget.smoothedFrameMs.toFixed(1)} ms/frame\n` +
+        `detail: ${appliedLevel} · ${scaleWorld.citizens.length} citizens\n` +
+        `${scaleWorld.buildings.length} buildings · seed ${seed}`;
+    }
+  }
+
+  return {
+    start() {
+      animate();
+    },
+  };
+}
