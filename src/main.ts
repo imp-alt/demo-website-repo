@@ -5,10 +5,8 @@ import {
   DEFAULT_SCALE_SEED,
 } from "./sim/population.js";
 import { createLiveWorld } from "./sim/live-world.js";
-import { createLiveCityView } from "./views/live/index.js";
-import { createCitizenObservatoryView } from "./views/citizen-observatory/index.js";
-import { createEconomicObservatoryView } from "./views/economic-observatory/index.js";
-import { createScenariosView } from "./scenarios/index.js";
+import { createViewNavigation } from "./views/navigation/index.js";
+import { createViewFactories } from "./views/navigation/registry.js";
 
 // --- Scale configuration ---------------------------------------------------
 // The world comes from URL parameters so observers can reproduce a city or
@@ -28,37 +26,17 @@ const POPULATION =
     : DEFAULT_SCALE_POPULATION;
 
 // --- Shared simulation world -------------------------------------------------
-// One assembled, running city consumed by the views; headless, so every view
+// One assembled, running city consumed by every view; headless, so each view
 // observes the same deterministic simulation.
 const world = createLiveWorld({ seed: WORLD_SEED, population: POPULATION });
 
-// --- View mounting ---------------------------------------------------------------
-// One view runs per page load over the single shared world above. Live City
-// is the primary experience; ?view=observatory opens the Citizen Observatory,
-// the DOM-based companion for inspecting individual residents' decisions,
-// relationships, history, and live positions; ?view=economic opens the
-// Economic Observatory, the read-only panel for resource circulation,
-// employment, business performance, and supply chains; ?view=scenarios opens
-// the demonstration catalog, where each card runs a genuine scenario over
-// this same world. Full view navigation with state hand-off arrives with the
-// view-navigation milestone.
-const viewParam = new URLSearchParams(window.location.search).get("view");
-
-if (viewParam === "economic") {
-  const economicObservatoryView = createEconomicObservatoryView({ world });
-  economicObservatoryView.start();
-} else if (viewParam === "observatory") {
-  const observatoryView = createCitizenObservatoryView({ world });
-  observatoryView.start();
-} else if (viewParam === "scenarios") {
-  const scenariosView = createScenariosView({ world });
-  scenariosView.start();
-} else {
-  const liveCityView = createLiveCityView({
-    world,
-    seed: WORLD_SEED,
-    population: POPULATION,
-    urlState,
-  });
-  liveCityView.start();
-}
+// --- View navigation ---------------------------------------------------------
+// Exactly one view runs over the single world above. The navigation module
+// mounts whichever ?view= id names — Live City by default — renders the
+// persistent switcher, and tears the outgoing view down before building the
+// next over this identical world instance, so switching views never rebuilds
+// or loses the running city. Unknown ids fall back to Live City.
+createViewNavigation({
+  context: { world, seed: WORLD_SEED, population: POPULATION },
+  factories: createViewFactories(),
+}).start();

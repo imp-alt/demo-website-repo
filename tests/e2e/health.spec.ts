@@ -48,25 +48,32 @@ test("Live City keeps JS heap growth bounded while running at speed", async ({
   expectClean(collector);
 });
 
-test("view links navigate both ways without deadlocks and keep world params", async ({
+test("view switcher navigates both ways over the running world and keeps world params", async ({
   page,
 }) => {
   const collector = attachErrorCollector(page);
 
-  await page.goto("?view=scenarios&seed=424242&paused=1");
-  await waitForView(page, "Demonstration navigation");
-
-  await page.getByRole("link", { name: /Back to Live City/ }).click();
+  await page.goto("?seed=424242&paused=1");
   await waitForLiveCity(page);
+  // An in-page switch must not reload: the document epoch stays put, so the
+  // world object — and everything it holds — survives the trip.
+  const epoch = await currentNavEpoch(page);
+
+  await page.getByRole("button", { name: "Observatory", exact: true }).click();
+  await waitForView(page, "Observatory navigation");
+  expect(await currentNavEpoch(page)).toBe(epoch);
   let params = new URL(page.url()).searchParams;
+  expect(params.get("view")).toBe("observatory");
   expect(params.get("seed")).toBe("424242");
   expect(params.get("paused")).toBe("1");
 
-  await page.goto("?view=observatory&seed=424242&paused=1");
-  await waitForView(page, "Observatory navigation");
-
-  await page.getByRole("link", { name: /Back to Live City/ }).click();
+  await page.getByRole("button", { name: "Live City", exact: true }).click();
   await waitForLiveCity(page);
+  expect(await currentNavEpoch(page)).toBe(epoch);
+  params = new URL(page.url()).searchParams;
+  expect(params.get("view")).toBeNull();
+  expect(params.get("seed")).toBe("424242");
+  expect(params.get("paused")).toBe("1");
 
   // A reload mid-session must land on the same seeded city, never a blank or
   // stuck shell.
