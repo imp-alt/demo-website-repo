@@ -15,6 +15,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   citizen-following and vehicle-following cameras that stay anchored to the
   tracked entity as it moves through town.
 
+- On-screen simulation controls let you pause or resume the city, pick a
+  speed from half to quadruple time, step forward one tick at a time while
+  paused, and jump to any hour of the day with a time slider and clock
+  readout.
 - The city adapts detail to distance and speed: citizens far from the camera
   update less frequently — their deferred time applies together when they are
   due again, so nothing freezes — and when the simulation runs fast enough
