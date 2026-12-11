@@ -544,8 +544,9 @@ const RENDER_INTERVAL_MS = 200;
  * scenario time with the M5.3 controls, toggling per-system diagnostic
  * overlays, and watching bounded per-tick wall-cost measurements. It drives
  * the shared world's clock through one registered tick handler and never
- * builds a second simulation; mount it alone, as the app does one view per
- * page load.
+ * builds a second simulation. Navigation mounts one view at a time and
+ * destroy() detaches the driver, so the mounted laboratory is always the
+ * only tick subscriber stepping the world.
  */
 export function createSimulationLaboratoryView(
   options: SimulationLaboratoryViewOptions

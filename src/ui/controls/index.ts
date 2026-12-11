@@ -4,4 +4,8 @@ export {
   type DayNightController,
   type ControlsListener,
 } from "./simulation-controls.js";
-export { createControlsPanel, formatHour } from "./controls-panel.js";
+export {
+  createControlsPanel,
+  formatHour,
+  type ControlsPanelHandle,
+} from "./controls-panel.js";

@@ -85,9 +85,16 @@ export interface LiveCityViewOptions {
   readonly urlState: URLState;
 }
 
-/** A mounted Live City view; start() begins the render loop. */
+/** A mounted Live City view; start() begins the render loop, destroy() releases it. */
 export interface LiveCityView {
   start(): void;
+  /**
+   * Stops the frame loop, clears timers and subscriptions, detaches every
+   * node the view added, and releases renderer resources. The shared world
+   * and its clock pause/speed state are untouched, so mounting the next view
+   * over the same world continues the running city.
+   */
+  destroy(): void;
 }
 
 /**
@@ -100,6 +107,10 @@ export interface LiveCityView {
 export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
   const { world, seed, population, urlState } = options;
   const scaleWorld = world.scaleWorld;
+
+  // Nodes present before this view mounts are never touched by destroy();
+  // only nodes appended during construction belong to this view.
+  const nodesBeforeMount = new Set<Node>(Array.from(document.body.children));
 
   // --- Renderer ----------------------------------------------------------------
   const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -176,7 +187,8 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
 
   // One registered handler drives the whole simulation per tick: citizens
   // step, traffic reads the current hour, vehicles and transit advance.
-  world.clock.onTick((tick) => {
+  // destroy() unsubscribes it, so exactly one view ever steps the world.
+  const unsubscribeTick = world.clock.onTick((tick) => {
     world.stepTick(tick, dayNight.hour, rig.camera.position);
   });
 
@@ -186,7 +198,8 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
   // advance() resumes the clock as needed, so the view never calls resume
   // directly.
   const controls = new SimulationControls(world.clock, dayNight);
-  document.body.appendChild(createControlsPanel(controls));
+  const controlsPanel = createControlsPanel(controls);
+  document.body.appendChild(controlsPanel.element);
 
   // A shared link reproduces the session: speed and pause gate the clock and
   // day/night system, and the camera pose is placed before the first frame.
@@ -404,7 +417,7 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
     );
   }
 
-  window.setInterval(() => {
+  const inspectionTimer = window.setInterval(() => {
     if (selectionController.selection !== null) {
       applyInspection();
     }
@@ -567,13 +580,15 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
     createOverlayPanel(overlayManager, () => applySimulationOverlays())
   );
 
-  // Handle window resize.
-  window.addEventListener("resize", () => {
+  // Handle window resize; destroy() removes this exact listener.
+  function handleResize(): void {
     const width = window.innerWidth;
     const height = window.innerHeight;
     renderer.setSize(width, height);
     rig.resize(width, height);
-  });
+  }
+
+  window.addEventListener("resize", handleResize);
 
   // Collapses bursts of simulation ticks into one render pass: when catch-up
   // ticks pile up between frames, only the final state is synced and drawn —
@@ -584,11 +599,13 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
   // needs a refresh even on frames where no simulation tick landed.
   const lastCrowdCamera = new THREE.Vector3(Number.NaN, Number.NaN, Number.NaN);
 
-  // Animation loop: update simulation and render.
+  // Animation loop: update simulation and render. The pending frame handle
+  // lets destroy() cancel the schedule between frames.
   let lastTime = performance.now();
+  let frameHandle: number | null = null;
 
   function animate(): void {
-    requestAnimationFrame(animate);
+    frameHandle = requestAnimationFrame(animate);
 
     const currentTime = performance.now();
     const rawElapsed = (currentTime - lastTime) / 1000; // Convert to seconds.
@@ -705,9 +722,57 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
     }
   }
 
+  // Every node this factory appended to <body>: canvas, perf readout,
+  // control, persistence, overlay, and the self-attaching inspection panel.
+  // Captured once so destroy() detaches this view's whole footprint.
+  const viewNodes = Array.from(document.body.children).filter(
+    (node) => !nodesBeforeMount.has(node)
+  );
+
   return {
     start() {
       animate();
     },
+    destroy() {
+      if (frameHandle !== null) {
+        cancelAnimationFrame(frameHandle);
+        frameHandle = null;
+      }
+      window.clearInterval(inspectionTimer);
+      window.removeEventListener("resize", handleResize);
+      // The clock keeps its pause/speed state; only this view's subscription
+      // goes away, so no second stepper is ever left sharing the world.
+      unsubscribeTick();
+      controlsPanel.stop();
+      rig.dispose();
+      overlayManager.dispose();
+      disposeSceneResources(objects.scene);
+      for (const node of viewNodes) {
+        node.remove();
+      }
+      renderer.dispose();
+    },
   };
+}
+
+/** Structural view of the three.js objects carrying disposable GPU resources. */
+type DisposableSceneNode = {
+  readonly geometry?: { dispose(): void };
+  readonly material?: { dispose(): void } | readonly { dispose(): void }[];
+};
+
+/** Releases one scene subtree's GPU resources: every geometry and material. */
+function disposeSceneResources(root: THREE.Object3D): void {
+  root.traverse((object) => {
+    const disposable = object as unknown as DisposableSceneNode;
+    disposable.geometry?.dispose();
+    const material = disposable.material;
+    if (Array.isArray(material)) {
+      for (const entry of material) {
+        entry.dispose();
+      }
+    } else {
+      material?.dispose();
+    }
+  });
 }

@@ -47,9 +47,16 @@ const CONTROL_STYLE = [
  * and it re-renders from the controls' state whenever they change. It never
  * touches simulation internals directly.
  */
+export interface ControlsPanelHandle {
+  /** The bar element; the caller attaches it where the bar should appear. */
+  readonly element: HTMLDivElement;
+  /** Stops the periodic re-render; call when the owning view goes away. */
+  stop(): void;
+}
+
 export function createControlsPanel(
   controls: SimulationControls
-): HTMLDivElement {
+): ControlsPanelHandle {
   const panel = document.createElement("div");
   panel.style.cssText = PANEL_STYLE;
   panel.setAttribute("role", "group");
@@ -128,9 +135,14 @@ export function createControlsPanel(
   // The clock keeps ticking while the panel is up, so refresh the time
   // readout and slider position a few times per second as well; discrete
   // control changes re-render immediately through onChange.
-  window.setInterval(render, 250);
+  const refreshTimer = window.setInterval(render, 250);
   controls.onChange(render);
 
   render();
-  return panel;
+  return {
+    element: panel,
+    stop() {
+      window.clearInterval(refreshTimer);
+    },
+  };
 }

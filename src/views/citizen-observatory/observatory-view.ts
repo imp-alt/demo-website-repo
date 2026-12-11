@@ -72,6 +72,12 @@ export interface CitizenObservatoryViewOptions {
 /** A mounted Citizen Observatory view; start() begins the simulation loop. */
 export interface CitizenObservatoryView {
   start(): void;
+  /**
+   * Stops the frame loop and refresh timer, detaches from the shared clock,
+   * removes the view's DOM, and restores the page scroll locks it set. The
+   * shared world keeps whatever state the city reached.
+   */
+  destroy(): void;
 }
 
 /**
@@ -130,16 +136,6 @@ export function createCitizenObservatoryView(
   navRow.style.cssText =
     "display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px";
 
-  // The way back preserves every world parameter except the view switch, so
-  // Live City reopens on the exact same seeded city.
-  const backParams = new URLSearchParams(window.location.search);
-  backParams.delete("view");
-  const backQuery = backParams.toString();
-  const backLink = document.createElement("a");
-  backLink.textContent = "\u2190 Back to Live City";
-  backLink.href = `${window.location.pathname}${backQuery === "" ? "" : `?${backQuery}`}`;
-  backLink.style.cssText = "font-size:13px;color:#0969da";
-
   const runButton = document.createElement("button");
   runButton.type = "button";
   runButton.style.cssText = TOOL_BUTTON_STYLE;
@@ -152,7 +148,7 @@ export function createCitizenObservatoryView(
   status.setAttribute("role", "status");
   status.style.cssText = [...MUTED_STYLE.split(";"), "margin:0"].join(";");
 
-  navRow.append(backLink, runButton, stepButton, status);
+  navRow.append(runButton, stepButton, status);
   header.append(title, tagline, navRow);
 
   // --- Layout ------------------------------------------------------------------
@@ -527,19 +523,22 @@ export function createCitizenObservatoryView(
     );
   }
 
-  world.clock.onTick((tick) => {
+  // One subscription per mounted view; destroy() drops it so a later view
+  // never finds this handler still stepping the shared world.
+  const unsubscribeTick = world.clock.onTick((tick) => {
     world.stepTick(tick, hourOfDay(), bandCenter);
   });
 
   let running = false;
   let lastFrameMs = 0;
+  let frameHandle: number | null = null;
 
   function frame(nowMs: number): void {
     const elapsed = Math.min((nowMs - lastFrameMs) / 1000, MAX_FRAME_SECONDS);
     lastFrameMs = nowMs;
     world.clock.update(elapsed);
     if (running) {
-      requestAnimationFrame(frame);
+      frameHandle = requestAnimationFrame(frame);
     }
   }
 
@@ -560,7 +559,7 @@ export function createCitizenObservatoryView(
     if (running) {
       world.clock.resume();
       lastFrameMs = performance.now();
-      requestAnimationFrame(frame);
+      frameHandle = requestAnimationFrame(frame);
     } else {
       world.clock.pause();
     }
@@ -577,7 +576,7 @@ export function createCitizenObservatoryView(
 
   // Detail panels track live state a few times per second; the bond policy
   // pass runs on the same cadence, so encounters are noted as journeys land.
-  window.setInterval(() => {
+  const refreshTimer = window.setInterval(() => {
     observation.scanCoDestinations();
     renderDetails();
   }, REFRESH_INTERVAL_MS);
@@ -600,6 +599,22 @@ export function createCitizenObservatoryView(
           "Reduced motion is on — the city starts paused. Press Run or Step to advance it.";
       } else {
         setRunning(true);
+      }
+    },
+    destroy() {
+      running = false;
+      if (frameHandle !== null) {
+        cancelAnimationFrame(frameHandle);
+        frameHandle = null;
+      }
+      window.clearInterval(refreshTimer);
+      unsubscribeTick();
+      root.remove();
+      // Restore the shell to its stylesheet defaults; the next mounted view
+      // applies whatever reading-mode locks it needs.
+      for (const target of [document.documentElement, document.body]) {
+        target.style.removeProperty("overflow-y");
+        target.style.removeProperty("overflow-x");
       }
     },
   };

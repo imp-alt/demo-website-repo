@@ -5,10 +5,12 @@ import {
   DEFAULT_SCALE_SEED,
 } from "./sim/population.js";
 import { createLiveWorld } from "./sim/live-world.js";
-import { createLiveCityView } from "./views/live/index.js";
-import { createCitizenObservatoryView } from "./views/citizen-observatory/index.js";
-import { createEconomicObservatoryView } from "./views/economic-observatory/index.js";
-import { createScenariosView } from "./scenarios/index.js";
+import {
+  DEFAULT_VIEW_ID,
+  VIEW_REGISTRY,
+  createViewNavigation,
+  createViewSwitcher,
+} from "./views/navigation/index.js";
 
 // --- Scale configuration ---------------------------------------------------
 // The world comes from URL parameters so observers can reproduce a city or
@@ -32,33 +34,21 @@ const POPULATION =
 // observes the same deterministic simulation.
 const world = createLiveWorld({ seed: WORLD_SEED, population: POPULATION });
 
-// --- View mounting ---------------------------------------------------------------
-// One view runs per page load over the single shared world above. Live City
-// is the primary experience; ?view=observatory opens the Citizen Observatory,
-// the DOM-based companion for inspecting individual residents' decisions,
-// relationships, history, and live positions; ?view=economic opens the
-// Economic Observatory, the read-only panel for resource circulation,
-// employment, business performance, and supply chains; ?view=scenarios opens
-// the demonstration catalog, where each card runs a genuine scenario over
-// this same world. Full view navigation with state hand-off arrives with the
-// view-navigation milestone.
-const viewParam = new URLSearchParams(window.location.search).get("view");
+// --- View navigation ---------------------------------------------------------------
+// One persistent switcher and exactly one mounted view over the single shared
+// world above: switching fully destroys the outgoing view before constructing
+// the next over the identical world instance, so simulation state survives
+// every switch and no two simulations ever coexist. `?view=` names the mounted
+// view; a missing or unknown id falls back to Live City.
+const navigation = createViewNavigation({
+  context: { world, seed: WORLD_SEED, population: POPULATION, urlState },
+});
 
-if (viewParam === "economic") {
-  const economicObservatoryView = createEconomicObservatoryView({ world });
-  economicObservatoryView.start();
-} else if (viewParam === "observatory") {
-  const observatoryView = createCitizenObservatoryView({ world });
-  observatoryView.start();
-} else if (viewParam === "scenarios") {
-  const scenariosView = createScenariosView({ world });
-  scenariosView.start();
-} else {
-  const liveCityView = createLiveCityView({
-    world,
-    seed: WORLD_SEED,
-    population: POPULATION,
-    urlState,
-  });
-  liveCityView.start();
-}
+const switcher = createViewSwitcher({
+  registry: VIEW_REGISTRY,
+  onSelect: (viewId) => {
+    navigation.select(viewId);
+    switcher.setActive(navigation.activeViewId ?? viewId);
+  },
+});
+switcher.setActive(navigation.activeViewId ?? DEFAULT_VIEW_ID);

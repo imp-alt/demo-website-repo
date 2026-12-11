@@ -41,6 +41,12 @@ export interface ScenariosViewOptions {
 /** A mounted demonstration-scenarios view; start() reveals it. */
 export interface ScenariosView {
   start(): void;
+  /**
+   * Stops the clock feed, destroys the scenario runner, removes the view's
+   * DOM, and restores the page scroll locks it set. An interrupted run ends;
+   * the shared world keeps whatever state the city reached.
+   */
+  destroy(): void;
 }
 
 /**
@@ -100,16 +106,6 @@ export function createScenariosView(
   navRow.style.cssText =
     "display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px";
 
-  // The way back preserves every world parameter except the view switch, so
-  // Live City reopens on the exact same seeded city.
-  const backParams = new URLSearchParams(window.location.search);
-  backParams.delete("view");
-  const backQuery = backParams.toString();
-  const backLink = document.createElement("a");
-  backLink.textContent = "\u2190 Back to Live City";
-  backLink.href = `${window.location.pathname}${backQuery === "" ? "" : `?${backQuery}`}`;
-  backLink.style.cssText = "font-size:13px;color:#0969da";
-
   const pauseButton = document.createElement("button");
   pauseButton.type = "button";
   pauseButton.style.cssText = TOOL_BUTTON_STYLE;
@@ -122,7 +118,7 @@ export function createScenariosView(
   status.setAttribute("role", "status");
   status.style.cssText = [...MUTED_STYLE.split(";"), "margin:0"].join(";");
 
-  navRow.append(backLink, pauseButton, stepButton, status);
+  navRow.append(pauseButton, stepButton, status);
   header.append(title, tagline, navRow);
   root.append(header);
 
@@ -202,6 +198,7 @@ export function createScenariosView(
   let clockRunning = false;
   let lastFrameMs = 0;
   let pausedAfterCompletion = false;
+  let frameHandle: number | null = null;
 
   function frame(nowMs: number): void {
     const elapsed = Math.min((nowMs - lastFrameMs) / 1000, MAX_FRAME_SECONDS);
@@ -214,7 +211,7 @@ export function createScenariosView(
       setClockRunning(false);
     }
     if (clockRunning) {
-      requestAnimationFrame(frame);
+      frameHandle = requestAnimationFrame(frame);
     }
   }
 
@@ -226,7 +223,7 @@ export function createScenariosView(
     if (clockRunning) {
       world.clock.resume();
       lastFrameMs = performance.now();
-      requestAnimationFrame(frame);
+      frameHandle = requestAnimationFrame(frame);
     } else {
       world.clock.pause();
     }
@@ -289,7 +286,7 @@ export function createScenariosView(
   });
 
   // The timeline tracks live state a few times per second.
-  window.setInterval(renderAll, REFRESH_INTERVAL_MS);
+  const refreshTimer = window.setInterval(renderAll, REFRESH_INTERVAL_MS);
 
   renderAll();
 
@@ -304,6 +301,24 @@ export function createScenariosView(
       if (prefersReducedMotion) {
         status.textContent =
           "Reduced motion is on — the city stays still until you press Run or Step.";
+      }
+    },
+    destroy() {
+      clockRunning = false;
+      if (frameHandle !== null) {
+        cancelAnimationFrame(frameHandle);
+        frameHandle = null;
+      }
+      window.clearInterval(refreshTimer);
+      // Detaching the runner stops any active run; later ticks never step
+      // the world through this view again.
+      runner.destroy();
+      root.remove();
+      // Restore the shell to its stylesheet defaults; the next mounted view
+      // applies whatever reading-mode locks it needs.
+      for (const target of [document.documentElement, document.body]) {
+        target.style.removeProperty("overflow-y");
+        target.style.removeProperty("overflow-x");
       }
     },
   };

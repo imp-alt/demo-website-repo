@@ -10,6 +10,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Switching views keeps the running city: a persistent view bar opens Live
+  City, the observatories, the observer panels, and the scenarios over one
+  continuous simulation — no reload, no state loss; the city carries on from
+  exactly where it left off, paused or running.
+
 - A demonstration mode at `?view=scenarios` lets anyone discover the living
   city in minutes: eight scenario cards — A Day in the Life, Rush Hour, Lunch
   Break, Supply Shortage, Garbage Crisis, Economic Circulation, Nightfall, and
@@ -51,7 +56,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   district and workplace kind, with top employers), business performance
   (staffing and recent visitor traffic for every workplace), and supply chains
   (production, storage, and retail nodes plus the active delivery and waste
-  shuttles). A link back preserves the running city.
+  shuttles). The persistent view bar switches back without ever restarting
+  the city.
 - The Buildings and Districts view reads the whole city one section at a
   time: pick a building to inspect its kind, district, capacity, who is at
   its door, and what its storage holds; scan every district's day-partitioned
@@ -69,8 +75,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   resident from the searchable roster and follow their life live — where they
   are heading right now on a top-down tracking map, the decisions behind each
   trip, the bonds they have formed with other residents, and a timeline of
-  departures and arrivals. Live City stays the default view, and a link back
-  preserves the running city.
+  departures and arrivals. Live City stays the default view, and the
+  persistent view bar switches back without losing the running city.
 - A world persistence panel lets you save the current city, load the saved
   one back, and reset to a fresh default city; population and seed inputs
   start a new world with any resident count or generation seed. The address
