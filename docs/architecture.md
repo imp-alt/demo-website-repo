@@ -84,4 +84,6 @@ runs client-side.
 ## Build and deploy
 
 Vite builds `src/` to `dist/`. GitHub Pages serves the bundle under the
-`/demo-website-repo/` subpath.
+`/demo-website-repo/` subpath. The browser-level acceptance check in
+`tests/e2e` drives that built bundle in Chromium through `vite preview` under
+the same base path.
