@@ -42,8 +42,8 @@ which the app does not depend on.
 (`actions/configure-pages@v6`), uploads `dist/`
 (`actions/upload-pages-artifact@v5`), and deploys
 (`actions/deploy-pages@v5`) with `id-token: write` / `pages: write` permissions
-in the `github-pages` environment. One change to this file was made while
-finalizing: none — verification exposed no defect in it.
+in the `github-pages` environment. No change to this file was needed while
+finalizing: verification exposed no defect in it.
 
 Two things outside the repository gate a real deployment, and neither can be
 confirmed from this sandbox:
