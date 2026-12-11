@@ -10,6 +10,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Toggleable simulation overlays let you see waste, traffic,
+  cleanliness, economy, and utilities state on the city itself: markers
+  over buildings, ribbons along roads, and tints across districts, each
+  coloured from calm green to alert red as its system comes under stress.
+  Overlays start hidden and appear only when you switch them on.
+
 - A world persistence panel lets you save the current city, load the saved
   one back, and reset to a fresh default city; population and seed inputs
   start a new world with any resident count or generation seed. The address
