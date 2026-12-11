@@ -30,6 +30,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   coloured from calm green to alert red as its system comes under stress.
   Overlays start hidden and appear only when you switch them on.
 
+- Opening `?view=observatory` brings up the Citizen Observatory: pick any
+  resident from the searchable roster and follow their life live — where they
+  are heading right now on a top-down tracking map, the decisions behind each
+  trip, the bonds they have formed with other residents, and a timeline of
+  departures and arrivals. Live City stays the default view, and a link back
+  preserves the running city.
 - A world persistence panel lets you save the current city, load the saved
   one back, and reset to a fresh default city; population and seed inputs
   start a new world with any resident count or generation seed. The address
