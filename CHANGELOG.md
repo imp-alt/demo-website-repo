@@ -10,6 +10,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The Buildings and Districts view reads the whole city one section at a
+  time: pick a building to inspect its kind, district, capacity, who is at
+  its door, and what its storage holds; scan every district's day-partitioned
+  operating schedule with the current band marked; and watch each
+  neighbourhood's live activity, cleanliness, and resident presence change
+  through the day.
+
 - Toggleable simulation overlays let you see waste, traffic,
   cleanliness, economy, and utilities state on the city itself: markers
   over buildings, ribbons along roads, and tints across districts, each
