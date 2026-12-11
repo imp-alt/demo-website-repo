@@ -14,3 +14,4 @@
 | [audits/m6-5-visual-qa.md](audits/m6-5-visual-qa.md)                               | Dated record of the M6.5 rendered-screenshot review and its refinement tasks                             |
 | [audits/m7-3-performance-verification.md](audits/m7-3-performance-verification.md) | Dated record of M7.3 verification (throughput measured; software-GL pass; FPS unverified)                |
 | [audits/m7-6-deployment-verification.md](audits/m7-6-deployment-verification.md)   | Dated record of M7.6 verification (build + subpath e2e pass; live Pages URL not verifiable from sandbox) |
+| [audits/m7-7-definition-of-done.md](audits/m7-7-definition-of-done.md)             | Dated record of the final definition-of-done gate (§25 criteria, §26 deliverables)                       |
