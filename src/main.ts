@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { createScene } from "./render/scene.js";
 import { DayNightSystem } from "./render/daynight/daynight.js";
-import { CameraRig } from "./render/camera.js";
+import { CameraSuite } from "./render/cameras/index.js";
 import { CitizenCrowdRenderer } from "./render/crowd.js";
 import { FixedTickClock } from "./sim/clock/index.js";
 import { makeTickRate } from "./sim/clock/index.js";
@@ -309,8 +309,24 @@ if (SHOW_PERF_OVERLAY) {
 }
 let lastOverlayUpdateMs = 0;
 
-// Create the camera rig with orbit controls.
-const rig = new CameraRig(renderer.domElement);
+// Create the camera suite; orbit over the whole city stays the start view.
+const rig = new CameraSuite(renderer.domElement);
+
+// Follow-mode position sources: citizens resolve through an id→citizen map,
+// vehicles through the render system's tick-interpolated positions. The
+// interpolated alpha refreshes every frame just before the camera advances,
+// so a followed vehicle never steps between ticks.
+const citizensById = new Map(
+  populationSim.citizens.map((citizen) => [citizen.id, citizen])
+);
+rig.setCitizenPositionProvider((id) => {
+  const citizen = citizensById.get(id);
+  return citizen ? citizen.position : null;
+});
+let renderInterpAlpha = 0;
+rig.setVehiclePositionProvider((id) =>
+  vehicleSystem.renderPosition(id, renderInterpAlpha)
+);
 
 // Day/night cycle: one in-world day every two real minutes, starting in the
 // afternoon so the first view is daylight and night arrives shortly after.
@@ -388,6 +404,7 @@ function animate(): void {
   // consistent with the speed multiplier the controls applied.
   secondsSinceTick += controls.scaledElapsed;
   const vehicleAlpha = Math.min(1, secondsSinceTick / TICK_SECONDS);
+  renderInterpAlpha = vehicleAlpha;
   for (const [id, mesh] of vehicleMeshes) {
     const position = vehicleSystem.renderPosition(id, vehicleAlpha);
     if (!position) {
@@ -414,8 +431,9 @@ function animate(): void {
     );
   }
 
-  // Update camera rig (orbit damping).
-  rig.update();
+  // Advance the camera suite: mode transitions, orbit damping, and any
+  // active follow chase.
+  rig.update(elapsed);
 
   // Render the scene using the rig's camera.
   renderer.render(objects.scene, rig.camera);
