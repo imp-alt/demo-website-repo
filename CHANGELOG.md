@@ -10,6 +10,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Generated buildings show recognisable variety per kind: seeded rooftop
+  plant — AC units, water tanks, antennas, solar arrays, vent domes,
+  exhaust fans, dormers, and a civic cupola — projecting blade signage,
+  flagpoles, floodlights, warning beacons, produce stands, storefront
+  kiosks, and subtle facade tone shifts between neighbours. Streets gain
+  district-aware storytelling props: sandwich boards and planters along
+  commercial frontages, crates and oil drums around industrial yards,
+  flower beds and mailboxes in residential neighbourhoods — so each
+  area reads as its own place.
+
 - The Live City view carries atmospheric depth: haze that follows the sky from
   warm afternoon light through dusk into a deep-blue night, ambient occlusion
   settling buildings onto the ground, and gentle post-processing that keeps

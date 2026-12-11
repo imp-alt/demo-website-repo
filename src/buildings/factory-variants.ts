@@ -1,10 +1,13 @@
 import * as THREE from "three";
 import {
+  ROOF_SLAB_THICKNESS,
   createChimney,
   createFlatRoof,
   createSawtoothRoof,
 } from "./factory-geometry.js";
 import { ACCENT_SIGN } from "../render/palette.js";
+import { stream, removeByPrefix } from "./variants/seeded.js";
+import { createExhaustFan } from "./variants/accessories.js";
 
 /**
  * Deterministically varies a factory mesh based on a seed.
@@ -16,6 +19,10 @@ import { ACCENT_SIGN } from "../render/palette.js";
  * - Roof style: flat slab or sawtooth (north-light) workshop roof.
  * - Signage: hue shift within the warm range, or removal when the seed's
  *   sign bit selects absence.
+ *
+ * A secondary stream (see `src/buildings/variants`) adds cowl exhaust
+ * fans across the south half of a flat roof and shifts the facade tone
+ * slightly between neighbouring factories.
  *
  * The function mutates the group in place and returns it for chaining.
  * The factory entity's `dimensions` describe the base mesh; after
@@ -102,6 +109,47 @@ export function varyFactory(mesh: THREE.Group, seed: number): THREE.Group {
       const hueShift = ((h >>> 26) % 8) / 100; // 0.00 to 0.07
       varied.color.setHSL((baseHue + hueShift) % 1.0, 0.85, 0.6);
       sign.material = varied;
+    }
+  }
+
+  // Accent pass: exhaust fans and a subtle facade tone derive from a
+  // secondary stream. Remove-then-rebuild keeps repeated variation stable.
+  const accent = stream(seed, 6);
+  removeByPrefix(body, "factory-fan");
+
+  const bodyMaterial = body.material;
+  if (
+    bodyMaterial instanceof THREE.MeshStandardMaterial &&
+    body.userData["factory-toned"] !== true
+  ) {
+    // Tone shift of a few percent lightness; the userData flag keeps a
+    // second variation pass from compounding the shift.
+    const varied = bodyMaterial.clone();
+    const hsl = { h: 0, s: 0, l: 0 };
+    varied.color.getHSL(hsl);
+    varied.color.setHSL(
+      hsl.h,
+      hsl.s,
+      Math.min(1, Math.max(0, hsl.l + (((accent >>> 16) % 7) - 3) * 0.012))
+    );
+    body.material = varied;
+    body.userData["factory-toned"] = true;
+  }
+
+  if (!sawtooth) {
+    const roofNode = body.getObjectByName("factory-roof");
+    if (roofNode) {
+      // Fan count varies one to two; the south half stays clear of the
+      // chimneys that own the north side.
+      const fanCount = 1 + ((accent >>> 2) % 2);
+      const fanSpan = width * 0.5;
+      for (let i = 0; i < fanCount; i++) {
+        const offset =
+          fanCount === 1 ? 0 : -fanSpan / 2 + (i * fanSpan) / (fanCount - 1);
+        const fan = createExhaustFan(`factory-fan-${i}`);
+        fan.position.set(offset, ROOF_SLAB_THICKNESS / 2, depth * 0.24);
+        roofNode.add(fan);
+      }
     }
   }
 

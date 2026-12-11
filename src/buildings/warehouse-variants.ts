@@ -1,6 +1,12 @@
 import * as THREE from "three";
-import { createLoadingDock, createSilo } from "./warehouse-geometry.js";
+import {
+  ROOF_SLAB_THICKNESS,
+  createLoadingDock,
+  createSilo,
+} from "./warehouse-geometry.js";
 import { ACCENT_SIGN } from "../render/palette.js";
+import { stream, removeByPrefix } from "./variants/seeded.js";
+import { createRoofDome } from "./variants/accessories.js";
 
 /**
  * Deterministically varies a warehouse mesh based on a seed.
@@ -13,6 +19,10 @@ import { ACCENT_SIGN } from "../render/palette.js";
  *   dimensions.
  * - Signage: hue shift within the warm range, or removal when the seed's
  *   sign bit selects absence.
+ *
+ * A secondary stream (see `src/buildings/variants`) rows rounded vent
+ * domes across the south half of the flat roof and shifts the facade tone
+ * slightly between neighbouring warehouses.
  *
  * The function mutates the group in place and returns it for chaining.
  * The warehouse entity's `dimensions` describe the base mesh; after
@@ -102,6 +112,47 @@ export function varyWarehouse(mesh: THREE.Group, seed: number): THREE.Group {
       varied.color.setHSL((baseHue + hueShift) % 1.0, 0.85, 0.6);
       sign.material = varied;
     }
+  }
+
+  // Accent pass: roof domes and a subtle facade tone derive from a
+  // secondary stream. Remove-then-rebuild keeps repeated variation stable.
+  const accent = stream(seed, 7);
+  removeByPrefix(body, "warehouse-dome");
+
+  const bodyMaterial = body.material;
+  if (
+    bodyMaterial instanceof THREE.MeshStandardMaterial &&
+    body.userData["warehouse-toned"] !== true
+  ) {
+    // Tone shift of a few percent lightness; the userData flag keeps a
+    // second variation pass from compounding the shift.
+    const varied = bodyMaterial.clone();
+    const hsl = { h: 0, s: 0, l: 0 };
+    varied.color.getHSL(hsl);
+    varied.color.setHSL(
+      hsl.h,
+      hsl.s,
+      Math.min(1, Math.max(0, hsl.l + (((accent >>> 16) % 7) - 3) * 0.012))
+    );
+    body.material = varied;
+    body.userData["warehouse-toned"] = true;
+  }
+
+  // Domes: two to four ventilators across the south half of the roof,
+  // clear of the silos that own the north side. Bases sink halfway into
+  // the slab so no gap shows under any roof seam.
+  const domeCount = 2 + ((accent >>> 2) % 3);
+  const domeSpan = width - 3;
+  for (let i = 0; i < domeCount; i++) {
+    const offset =
+      domeCount === 1 ? 0 : -domeSpan / 2 + (i * domeSpan) / (domeCount - 1);
+    const dome = createRoofDome(`warehouse-dome-${i}`);
+    dome.position.set(
+      offset,
+      wallTopY + ROOF_SLAB_THICKNESS * 0.5,
+      depth * 0.2
+    );
+    body.add(dome);
   }
 
   return mesh;

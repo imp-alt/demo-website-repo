@@ -1,6 +1,12 @@
 import * as THREE from "three";
-import { createDepotVent, createMeterBox } from "./municipal-geometry.js";
+import {
+  ROOF_SLAB_THICKNESS,
+  createDepotVent,
+  createMeterBox,
+} from "./municipal-geometry.js";
 import { ACCENT_SIGN } from "../render/palette.js";
+import { stream, removeByPrefix } from "./variants/seeded.js";
+import { createCupola } from "./variants/accessories.js";
 
 /**
  * Deterministically varies a municipal service building mesh based on
@@ -15,6 +21,10 @@ import { ACCENT_SIGN } from "../render/palette.js";
  *   from the seed.
  * - Signage: hue shift within the warm range, or removal when the seed's
  *   sign bit selects absence.
+ *
+ * A secondary stream (see `src/buildings/variants`) sometimes crowns a
+ * utility office with a small civic cupola, the silhouette marker that
+ * separates public buildings from plain sheds.
  *
  * The function mutates the group in place and returns it for chaining.
  * The building entity's `dimensions` describe the base mesh; after
@@ -72,6 +82,22 @@ export function varyMunicipalBuilding(
     for (const [i, x] of meterOffsets.entries()) {
       body.add(createMeterBox(x, depth, groundY, `municipal-meter-${i}`));
     }
+  }
+
+  // Accent pass: a cupola crowns utility offices only — depots carry the
+  // gable ridge instead. Remove-then-rebuild keeps repeated variation stable.
+  const accent = stream(seed, 13);
+  removeByPrefix(body, "municipal-cupola");
+  if (!isDepot && (accent & 1) === 1) {
+    const cupola = createCupola("municipal-cupola");
+    // Body-local coordinates: west half of the flat roof, clear of the
+    // east annex wing and the north-face meters.
+    cupola.position.set(
+      -width * 0.2,
+      wallTopY + ROOF_SLAB_THICKNESS,
+      -depth * 0.15
+    );
+    body.add(cupola);
   }
 
   // Signage: shift hue within the warm range, or remove the band

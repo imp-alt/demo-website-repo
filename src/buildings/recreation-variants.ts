@@ -6,6 +6,8 @@ import {
   ROOF_RISE,
 } from "./recreation-geometry.js";
 import { ACCENT_SIGN } from "../render/palette.js";
+import { stream, removeByPrefix } from "./variants/seeded.js";
+import { createFloodlight } from "./variants/accessories.js";
 
 /**
  * Deterministically varies a recreational facility mesh based on a seed.
@@ -17,6 +19,10 @@ import { ACCENT_SIGN } from "../render/palette.js";
  * - Veranda post count and glazed bay count along the south face.
  * - Signage hue shift within the warm range, with the shared sign
  *   material cloned before recoloring.
+ *
+ * A secondary stream (see `src/buildings/variants`) raises floodlight
+ * poles beside the south veranda corners so evening play reads even
+ * before the sun goes down.
  *
  * The function mutates the group in place and returns it for chaining.
  * The entity's `dimensions` describe the base mesh; after variation the
@@ -85,6 +91,29 @@ export function varyRecreationFacility(
     const hueShift = ((h >>> 28) % 10) / 100; // 0.00 to 0.09
     varied.color.setHSL((baseHue + hueShift) % 1.0, 0.85, 0.6);
     sign.material = varied;
+  }
+
+  // Accent pass: floodlight poles derive from a secondary stream. Both
+  // corners raise one when the seed's first bit is set, the east corner
+  // alone when only the second is. Remove-then-rebuild keeps repeated
+  // variation stable.
+  const accent = stream(seed, 10);
+  removeByPrefix(mesh, "recreation-light");
+  const bothPoles = (accent & 1) === 1;
+  const singlePole = !bothPoles && ((accent >>> 1) & 1) === 1;
+  if (bothPoles || singlePole) {
+    const poleX = (width * scaleX) / 2 + 0.9;
+    const poleZ = (depth * scaleZ) / 2 + 0.5;
+    if (bothPoles) {
+      const west = createFloodlight("recreation-light-0");
+      west.position.set(-poleX, 0, poleZ);
+      mesh.add(west);
+    }
+    const east = createFloodlight(
+      bothPoles ? "recreation-light-1" : "recreation-light-0"
+    );
+    east.position.set(poleX, 0, poleZ);
+    mesh.add(east);
   }
 
   return mesh;
