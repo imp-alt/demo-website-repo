@@ -13,3 +13,4 @@
 | [audits/m6-1-atmosphere-perf.md](audits/m6-1-atmosphere-perf.md)                   | Dated record of M6.1 atmosphere perf cost (CPU-side math, software-GL smoke, GPU-FPS caveat)             |
 | [audits/m6-5-visual-qa.md](audits/m6-5-visual-qa.md)                               | Dated record of the M6.5 rendered-screenshot review and its refinement tasks                             |
 | [audits/m7-3-performance-verification.md](audits/m7-3-performance-verification.md) | Dated record of M7.3 verification (throughput measured; software-GL pass; FPS unverified)                |
+| [audits/m7-6-deployment-verification.md](audits/m7-6-deployment-verification.md)   | Dated record of M7.6 verification (build + subpath e2e pass; live Pages URL not verifiable from sandbox) |
