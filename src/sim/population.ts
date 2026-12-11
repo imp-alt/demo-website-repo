@@ -19,6 +19,47 @@ export const DEFAULT_SCALE_SEED = 424242;
 /** Resident count used when the caller does not supply one. */
 export const DEFAULT_SCALE_POPULATION = 1000;
 
+/** Journal entries kept per citizen when no limit is configured. */
+const DEFAULT_JOURNAL_LIMIT = 16;
+
+/** Why a citizen set out on a journey. */
+export type JourneyKind = "home" | "work" | "errand";
+
+/**
+ * One committed journey in a citizen's bounded decision journal: the moment
+ * the citizen chose where to walk and started the route.
+ */
+export interface CitizenJourneyRecord {
+  /** Tick the journey was committed on. */
+  readonly tick: number;
+  /** Simulated seconds elapsed since the sim started when it was committed. */
+  readonly time: number;
+  /** The kind of trip the citizen chose. */
+  readonly kind: JourneyKind;
+  /** Building the citizen set out toward. */
+  readonly destinationBuildingId: string;
+}
+
+/** One observed arrival at the building a citizen's journey targeted. */
+export interface CitizenArrivalRecord {
+  /** Tick the arrival was observed on. */
+  readonly tick: number;
+  /** Simulated seconds elapsed since the sim started at arrival. */
+  readonly time: number;
+  /** Building the citizen arrived at. */
+  readonly buildingId: string;
+}
+
+/** What a citizen is doing right now, read fresh from live agent state. */
+export interface CitizenIntentState {
+  /** "walking" while a route is underway, "idle" between journeys. */
+  readonly state: "walking" | "idle";
+  /** The journey kind underway; null while idle. */
+  readonly kind: JourneyKind | null;
+  /** Target building underway; null while idle. */
+  readonly destinationBuildingId: string | null;
+}
+
 /** Placement kinds that house residents. */
 const RESIDENTIAL_TYPES: readonly string[] = ["house"];
 
@@ -213,6 +254,11 @@ export interface PopulationSimOptions {
    * together on a due tick, so reduced frequency never drops simulated time.
    */
   readonly updateGate?: (citizenId: string, tick: number) => boolean;
+  /**
+   * Entries kept in each citizen's decision and arrival journals; the oldest
+   * entry is dropped once the bound is exceeded. Must be a positive integer.
+   */
+  readonly journalLimit?: number;
 }
 
 /** Per-agent walking and dwelling state; kept outside the frozen Citizen. */
@@ -230,6 +276,21 @@ interface Agent {
   dwellTicks: number;
   /** Simulated seconds banked while the update gate deferred this agent. */
   pendingSeconds: number;
+  /**
+   * True when a decision opportunity fell due while the update gate held
+   * this agent. Band-update phases and decision-cadence phases can stay
+   * disjoint forever under a static focus point, so a dropped opportunity
+   * would freeze the agent; the latch replays it on the next ungated tick.
+   */
+  missedDecision: boolean;
+  /** Bounded journal of committed journeys, oldest first. */
+  readonly journeys: CitizenJourneyRecord[];
+  /** Bounded journal of observed arrivals, oldest first. */
+  readonly arrivals: CitizenArrivalRecord[];
+  /** Journey kind currently underway; null while idle. */
+  currentKind: JourneyKind | null;
+  /** Destination building currently underway; null while idle. */
+  currentDestinationId: string | null;
 }
 
 /** Chance a decision heads straight home / straight to work; rest are errands. */
@@ -260,19 +321,28 @@ export class PopulationSim {
   private readonly graph: NavGraph;
   private readonly nodeById = new Map<string, NavNode>();
   private readonly agents: Agent[] = [];
+  private readonly agentsById = new Map<string, Agent>();
   private readonly entrances: SpatialGrid;
   private readonly scheduler: CadenceScheduler;
   private readonly walkSpeed: number;
   private readonly errandRadius: number;
+  private readonly journalLimit: number;
   private readonly updateGate:
     ((citizenId: string, tick: number) => boolean) | null;
   private deferredUpdateCount = 0;
+  private simSeconds = 0;
 
   constructor(world: ScaleCityWorld, options: PopulationSimOptions = {}) {
     this.world = world;
     this.graph = world.navGraph;
     this.walkSpeed = options.walkSpeed ?? WALK_SPEED;
     this.errandRadius = options.errandRadius ?? 60;
+    this.journalLimit = options.journalLimit ?? DEFAULT_JOURNAL_LIMIT;
+    if (!Number.isInteger(this.journalLimit) || this.journalLimit < 1) {
+      throw new RangeError(
+        `journalLimit must be a positive integer, got ${String(options.journalLimit)}`
+      );
+    }
     this.updateGate = options.updateGate ?? null;
     for (const node of this.graph.nodes) {
       this.nodeById.set(node.id, node);
@@ -290,7 +360,7 @@ export class PopulationSim {
     const rand = createRng(world.seed, "population-sim");
     for (const citizen of world.citizens) {
       this.scheduler.register(citizen.id);
-      this.agents.push({
+      const agent: Agent = {
         citizen,
         rng: createRng(world.seed ^ hashText(citizen.id), "agent"),
         homeEntryNode: this.resolveEntryNode(citizen.homeBuildingId),
@@ -301,7 +371,14 @@ export class PopulationSim {
         idleSinceTick: null,
         dwellTicks: rand.nextInt(0, 30),
         pendingSeconds: 0,
-      });
+        missedDecision: false,
+        journeys: [],
+        arrivals: [],
+        currentKind: null,
+        currentDestinationId: null,
+      };
+      this.agents.push(agent);
+      this.agentsById.set(citizen.id, agent);
     }
   }
 
@@ -313,6 +390,39 @@ export class PopulationSim {
   /** Number of tracked agents. */
   get size(): number {
     return this.agents.length;
+  }
+
+  /**
+   * Committed journeys for one citizen, oldest first; empty for an unknown
+   * id. The journal is bounded by the configured limit — the oldest entry is
+   * dropped as new ones arrive — and callers observe it read-only.
+   */
+  journeysOf(citizenId: string): readonly CitizenJourneyRecord[] {
+    return [...(this.agentsById.get(citizenId)?.journeys ?? [])];
+  }
+
+  /**
+   * Observed arrivals for one citizen, oldest first; empty for an unknown
+   * id. Bounded by the same configured limit as the decision journal.
+   */
+  arrivalsOf(citizenId: string): readonly CitizenArrivalRecord[] {
+    return [...(this.agentsById.get(citizenId)?.arrivals ?? [])];
+  }
+
+  /**
+   * What the citizen is doing right now, or null for an unknown id: the
+   * journey kind and destination while walking, idle between journeys.
+   */
+  intentOf(citizenId: string): CitizenIntentState | null {
+    const agent = this.agentsById.get(citizenId);
+    if (agent === undefined) {
+      return null;
+    }
+    return {
+      state: agent.path === null ? "idle" : "walking",
+      kind: agent.currentKind,
+      destinationBuildingId: agent.currentDestinationId,
+    };
   }
 
   /**
@@ -338,6 +448,7 @@ export class PopulationSim {
     if (!Number.isFinite(dt) || dt < 0) {
       throw new RangeError(`dt must be a non-negative finite number`);
     }
+    this.simSeconds += dt;
     const due = new Set(this.scheduler.dueEntities("decide", tick));
 
     for (const agent of this.agents) {
@@ -349,6 +460,12 @@ export class PopulationSim {
         // with the current tick's on its next due tick, so slowing never
         // silently drops simulated time.
         agent.pendingSeconds += dt;
+        // An idle agent whose decision came due while gated keeps the
+        // opportunity: latching it guarantees progress even when the band
+        // and decision schedules never coincide again.
+        if (agent.path === null && due.has(agent.citizen.id)) {
+          agent.missedDecision = true;
+        }
         this.deferredUpdateCount += 1;
         continue;
       }
@@ -362,10 +479,16 @@ export class PopulationSim {
           agent.idleSinceTick = tick;
         }
         if (
-          due.has(agent.citizen.id) &&
+          (due.has(agent.citizen.id) || agent.missedDecision) &&
           tick - agent.idleSinceTick >= agent.dwellTicks
         ) {
-          this.decide(agent);
+          const started = this.decide(agent, tick);
+          // The latch clears only once a journey actually started; a failed
+          // decision must not strand the agent until the next coinciding
+          // schedule tick, which under a static focus may never come.
+          if (started) {
+            agent.missedDecision = false;
+          }
         }
         continue;
       }
@@ -410,43 +533,83 @@ export class PopulationSim {
 
       if (agent.segmentIndex >= agent.path.length - 1) {
         // Arrived: stand still for a fresh random dwell, then re-decide.
+        if (agent.currentDestinationId !== null) {
+          pushBounded(
+            agent.arrivals,
+            {
+              tick,
+              time: this.simSeconds,
+              buildingId: agent.currentDestinationId,
+            },
+            this.journalLimit
+          );
+        }
         agent.path = null;
         agent.targetNodeId = null;
         agent.segmentIndex = 0;
         agent.idleSinceTick = tick;
         agent.dwellTicks = agent.rng.nextInt(MIN_DWELL_TICKS, MAX_DWELL_TICKS);
+        agent.currentKind = null;
+        agent.currentDestinationId = null;
       }
     }
   }
 
-  /** Chooses and starts a route for one idle agent; leaves it idle on failure. */
-  private decide(agent: Agent): void {
+  /**
+   * Chooses and starts a route for one idle agent; leaves it idle on
+   * failure. Returns true when a journey was committed.
+   */
+  private decide(agent: Agent, tick: number): boolean {
     const roll = agent.rng.next();
     let targetNode: string | null = null;
+    let kind: JourneyKind = "errand";
+    let destinationBuildingId: string | null = null;
     if (roll < HOME_BIAS) {
       targetNode = agent.homeEntryNode;
+      kind = "home";
+      destinationBuildingId = agent.citizen.homeBuildingId;
     } else if (roll < HOME_BIAS + WORK_BIAS) {
       targetNode = agent.workEntryNode;
+      kind = "work";
+      destinationBuildingId = agent.citizen.workBuildingId;
     }
     if (targetNode === null) {
-      targetNode = this.pickErrandTarget(agent);
+      const errand = this.pickErrandTarget(agent);
+      if (errand === null) {
+        return false;
+      }
+      targetNode = errand.nodeId;
+      kind = "errand";
+      destinationBuildingId = errand.buildingId;
     }
     if (targetNode === null) {
-      return;
+      return false;
     }
 
     const startNode = findNearestNode(this.graph, agent.citizen.position);
     if (startNode === null || startNode === targetNode) {
-      return;
+      return false;
     }
     const path = findPath(this.graph, startNode, targetNode);
     if (path === null || path.length < 2) {
-      return;
+      return false;
     }
     agent.path = path;
     agent.segmentIndex = 0;
     agent.targetNodeId = targetNode;
     agent.idleSinceTick = null;
+    agent.currentKind = kind;
+    agent.currentDestinationId = destinationBuildingId;
+    if (destinationBuildingId !== null) {
+      // A committed journey is the observable decision: record what the
+      // citizen chose only once the route actually exists to carry it out.
+      pushBounded(
+        agent.journeys,
+        { tick, time: this.simSeconds, kind, destinationBuildingId },
+        this.journalLimit
+      );
+    }
+    return true;
   }
 
   /**
@@ -455,7 +618,9 @@ export class PopulationSim {
    * density instead of the city size. Falls back to any building when the
    * agent stands somewhere without nearby entrances.
    */
-  private pickErrandTarget(agent: Agent): string | null {
+  private pickErrandTarget(
+    agent: Agent
+  ): { readonly nodeId: string; readonly buildingId: string } | null {
     const nearby = this.entrances.queryRadius(
       agent.citizen.position,
       this.errandRadius
@@ -464,7 +629,11 @@ export class PopulationSim {
       nearby.length > 0
         ? agent.rng.pick(nearby)
         : agent.rng.pick(this.world.buildings).id;
-    return this.resolveEntryNode(buildingId);
+    const nodeId = this.resolveEntryNode(buildingId);
+    if (nodeId === null) {
+      return null;
+    }
+    return { nodeId, buildingId };
   }
 
   /**
@@ -495,4 +664,12 @@ function hashText(text: string): number {
     hash = Math.imul(hash, 0x01000193);
   }
   return hash >>> 0;
+}
+
+/** Appends one entry and drops the oldest once the bound is exceeded. */
+function pushBounded<T>(list: T[], entry: T, limit: number): void {
+  list.push(entry);
+  if (list.length > limit) {
+    list.splice(0, list.length - limit);
+  }
 }

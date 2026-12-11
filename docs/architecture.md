@@ -49,7 +49,8 @@ runs client-side.
 | `src/ui/persistence`              | Save/load/reset panel plus population and seed inputs over `src/persist`: snapshots the live world to localStorage, regenerates worlds from URL parameters, and keeps the address bar shareable                                                                                                                                                         |
 | `src/views/live`                  | The Live City view: the primary 3D experience over the shared `src/sim/live-world` world — scene content, camera suite, day/night cycle, controls and persistence panels, click-to-select inspection, and the adaptive frame loop syncing rendered state with simulation truth                                                                          |
 | `src/views/buildings-districts`   | The Buildings and Districts view: a standalone read-only observer panel over the shared live world — building inspection with derived door-presence counts, wired waste-storage inventories, district operating schedules with the current band marked, and per-district activity, cleanliness, and resident presence                                   |
-| `src/main.ts`                     | Thin composition root: parses URL state, assembles the shared live world, and mounts the Live City view as the primary experience                                                                                                                                                                                                                       |
+| `src/views/citizen-observatory`   | Citizen Observatory view (`?view=observatory`): a DOM companion to Live City over the same shared world — searchable roster, per-citizen dossier, decision feed and activity timeline from `PopulationSim` journey journals, bonds via the M2.10 relationship store from observed shared errands, and a tracking minimap; carries no sim of its own     |
+| `src/main.ts`                     | Thin composition root: parses URL state, assembles the shared live world, and mounts one view over it — Live City by default, the Citizen Observatory for `?view=observatory`                                                                                                                                                                           |
 
 ## Boundaries
 
@@ -64,7 +65,11 @@ runs client-side.
   view depends on all subsystems for scene construction and consumes the
   shared world from `src/sim/live-world`, which stays headless.
 - **UI** (`src/ui`) reads simulation state only through the inspection source
-  in `src/ui/inspection`, never through sim internals.
+  in `src/ui/inspection`, never through sim internals. View-owned observation
+  layers read through read-only seams too: the citizen observatory consumes
+  the `PopulationSim` journey and arrival journals and the intent accessor —
+  additive observability recorded beside the walking behavior, which it never
+  alters.
 
 ## Build and deploy
 
