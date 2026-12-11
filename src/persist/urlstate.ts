@@ -9,6 +9,9 @@ export function parseURL(search: string): URLState {
   const params = new URLSearchParams(search);
 
   const seed = params.has("seed") ? parseIntOr(params.get("seed"), null) : null;
+  const population = params.has("population")
+    ? parseIntOr(params.get("population"), null)
+    : null;
   const speed = params.has("speed")
     ? parseFloatOr(params.get("speed"), null)
     : null;
@@ -19,6 +22,7 @@ export function parseURL(search: string): URLState {
 
   return {
     seed,
+    population,
     cameraPosition,
     cameraTarget,
     speed,
@@ -35,6 +39,9 @@ export function encodeURL(state: URLState): string {
 
   if (state.seed !== null) {
     params.set("seed", String(state.seed));
+  }
+  if (state.population !== null) {
+    params.set("population", String(state.population));
   }
   if (state.speed !== null) {
     params.set("speed", String(state.speed));
