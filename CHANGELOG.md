@@ -455,6 +455,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   of manually copying files.
 - `README.md`, `CONTRIBUTING.md` and `AGENTS.md` rewritten to describe the new
   build-based architecture.
+- The Live City management overlays — simulation controls, save/load panel,
+  and the entity inspector — share one polished look: consistent typography
+  and spacing, quieter surfaces that stay out of the city's way, clear hover,
+  focus, and disabled states, and an inspector anchored top-left so selecting
+  something no longer covers the save/load panel.
 
 ### Fixed
 

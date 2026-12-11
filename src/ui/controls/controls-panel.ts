@@ -1,4 +1,12 @@
 import { SimulationControls, SPEED_PRESETS } from "./simulation-controls.js";
+import {
+  BUTTON_CLASS,
+  FIELD_CLASS,
+  QUIET_LABEL_STYLE,
+  SLIDER_CLASS,
+  installUiStateStyles,
+  surfaceStyle,
+} from "../theme.js";
 
 /** Format an hour of day as HH:MM in [0, 24). */
 export function formatHour(hour: number): string {
@@ -9,7 +17,8 @@ export function formatHour(hour: number): string {
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
-const PANEL_STYLE = [
+/** Placement and layout of the control bar; its surface comes from the theme. */
+const PANEL_LAYOUT = [
   "position:fixed",
   "left:50%",
   "bottom:12px",
@@ -22,21 +31,6 @@ const PANEL_STYLE = [
   "flex-wrap:wrap",
   "justify-content:center",
   "padding:8px 12px",
-  "border-radius:10px",
-  "background:rgba(12,16,24,0.72)",
-  "color:#ffffff",
-  "font:13px/1.4 system-ui,sans-serif",
-  "box-shadow:0 2px 10px rgba(0,0,0,0.35)",
-].join(";");
-
-const CONTROL_STYLE = [
-  "font:inherit",
-  "color:inherit",
-  "background:rgba(255,255,255,0.12)",
-  "border:1px solid rgba(255,255,255,0.3)",
-  "border-radius:6px",
-  "padding:4px 10px",
-  "cursor:pointer",
 ].join(";");
 
 /**
@@ -50,31 +44,35 @@ const CONTROL_STYLE = [
 export function createControlsPanel(
   controls: SimulationControls
 ): HTMLDivElement {
+  installUiStateStyles();
   const panel = document.createElement("div");
-  panel.style.cssText = PANEL_STYLE;
+  panel.style.cssText = `${PANEL_LAYOUT};${surfaceStyle()}`;
   panel.setAttribute("role", "group");
   panel.setAttribute("aria-label", "Simulation controls");
 
   // --- Pause / resume ------------------------------------------------------
   const pauseButton = document.createElement("button");
   pauseButton.type = "button";
-  pauseButton.style.cssText = CONTROL_STYLE;
+  pauseButton.className = BUTTON_CLASS;
+  // Fixed width so toggling Pause/Resume never reflows the whole bar.
+  pauseButton.style.minWidth = "6.5ch";
   pauseButton.addEventListener("click", () => controls.togglePause());
 
   // --- Single step (only meaningful while paused) --------------------------
   const stepButton = document.createElement("button");
   stepButton.type = "button";
   stepButton.textContent = "Step";
-  stepButton.style.cssText = CONTROL_STYLE;
+  stepButton.className = BUTTON_CLASS;
   stepButton.addEventListener("click", () => controls.step());
 
   // --- Speed presets ---------------------------------------------------------
   const speedLabel = document.createElement("label");
   speedLabel.textContent = "Speed";
   speedLabel.setAttribute("for", "sim-speed-select");
+  speedLabel.style.cssText = QUIET_LABEL_STYLE;
   const speedSelect = document.createElement("select");
   speedSelect.id = "sim-speed-select";
-  speedSelect.style.cssText = CONTROL_STYLE;
+  speedSelect.className = FIELD_CLASS;
   for (const preset of SPEED_PRESETS) {
     const option = document.createElement("option");
     option.value = String(preset);
@@ -89,9 +87,12 @@ export function createControlsPanel(
   const timeLabel = document.createElement("label");
   timeLabel.textContent = "Time";
   timeLabel.setAttribute("for", "sim-time-slider");
+  timeLabel.style.cssText = QUIET_LABEL_STYLE;
   const timeSlider = document.createElement("input");
   timeSlider.type = "range";
   timeSlider.id = "sim-time-slider";
+  timeSlider.className = SLIDER_CLASS;
+  timeSlider.style.width = "8rem";
   timeSlider.min = "0";
   timeSlider.max = "24";
   timeSlider.step = "0.1";

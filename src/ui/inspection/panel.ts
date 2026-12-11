@@ -1,5 +1,12 @@
 import type { BuildingState, CitizenState } from "../../inspect/types.js";
 import type { ActivityRecord } from "../../sim/history/index.js";
+import {
+  BUTTON_CLASS,
+  DENSE_FONT,
+  PANEL_MUTED,
+  installUiStateStyles,
+  surfaceStyle,
+} from "../theme.js";
 import type { InspectionContext } from "./source.js";
 
 /** One labelled line of panel content. */
@@ -237,13 +244,16 @@ export class InspectionPanel {
   private readonly bodyEl: HTMLElement;
 
   constructor(options: InspectionPanelOptions = {}) {
+    installUiStateStyles();
     this.root = document.createElement("aside");
     this.root.setAttribute("role", "region");
     this.root.setAttribute("aria-label", "Inspection panel");
+    // Anchored top-left: the persistence panel owns the top-right corner,
+    // so selection never covers save/load controls.
     this.root.style.cssText = [
       "position:fixed",
       "top:8px",
-      "right:8px",
+      "left:8px",
       "z-index:10",
       "display:none",
       "box-sizing:border-box",
@@ -252,11 +262,7 @@ export class InspectionPanel {
       "overflow-y:auto",
       "overflow-wrap:anywhere",
       "padding:10px 12px",
-      "border-radius:8px",
-      "background:rgba(18,20,24,0.86)",
-      "color:#ffffff",
-      "font:12px/1.5 system-ui, sans-serif",
-      "box-shadow:0 2px 10px rgba(0,0,0,0.35)",
+      surfaceStyle(DENSE_FONT),
     ].join(";");
 
     const header = document.createElement("div");
@@ -265,26 +271,18 @@ export class InspectionPanel {
     const titles = document.createElement("div");
     titles.style.cssText = "flex:1 1 auto;min-width:0";
     this.titleEl = document.createElement("h2");
-    this.titleEl.style.cssText = "margin:0;font-size:14px;line-height:1.3";
+    this.titleEl.style.cssText =
+      "margin:0;font-size:14px;font-weight:600;line-height:1.3";
     this.subtitleEl = document.createElement("p");
-    this.subtitleEl.style.cssText =
-      "margin:2px 0 0;font-size:11px;opacity:0.75";
+    this.subtitleEl.style.cssText = `margin:2px 0 0;font-size:11px;color:${PANEL_MUTED}`;
     titles.append(this.titleEl, this.subtitleEl);
 
     const closeButton = document.createElement("button");
     closeButton.type = "button";
     closeButton.textContent = "Close";
     closeButton.setAttribute("aria-label", "Close inspection panel");
-    closeButton.style.cssText = [
-      "flex:0 0 auto",
-      "font:inherit",
-      "padding:2px 8px",
-      "border-radius:6px",
-      "border:1px solid rgba(255,255,255,0.4)",
-      "background:transparent",
-      "color:#ffffff",
-      "cursor:pointer",
-    ].join(";");
+    closeButton.className = BUTTON_CLASS;
+    closeButton.style.cssText = "flex:0 0 auto;padding:2px 8px;font-size:12px";
     closeButton.addEventListener("click", () => {
       this.render(null);
       options.onClose?.();
@@ -308,23 +306,22 @@ export class InspectionPanel {
     for (const section of model.sections) {
       const heading = document.createElement("h3");
       heading.textContent = section.heading;
-      heading.style.cssText =
-        "margin:10px 0 2px;font-size:11px;text-transform:uppercase;letter-spacing:0.06em;opacity:0.8";
+      heading.style.cssText = `margin:12px 0 4px;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;color:${PANEL_MUTED}`;
       this.bodyEl.append(heading);
       if (section.rows.length === 0 && section.emptyNote !== undefined) {
         const note = document.createElement("p");
         note.textContent = section.emptyNote;
-        note.style.cssText = "margin:0;opacity:0.7";
+        note.style.cssText = `margin:0;color:${PANEL_MUTED}`;
         this.bodyEl.append(note);
         continue;
       }
       const list = document.createElement("dl");
       list.style.cssText =
-        "margin:0;display:grid;grid-template-columns:auto 1fr;gap:0 10px";
+        "margin:0;display:grid;grid-template-columns:auto 1fr;gap:2px 12px";
       for (const row of section.rows) {
         const term = document.createElement("dt");
         term.textContent = row.label;
-        term.style.cssText = "opacity:0.7;white-space:nowrap";
+        term.style.cssText = `color:${PANEL_MUTED};white-space:nowrap`;
         const detail = document.createElement("dd");
         detail.textContent = row.value;
         detail.style.cssText = "margin:0";
