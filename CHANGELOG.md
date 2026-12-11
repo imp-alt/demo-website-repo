@@ -10,6 +10,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The city now has a camera suite: orbit, free-flight resting, street-level,
+  and top-down views with smoothly eased transitions between them, plus
+  citizen-following and vehicle-following cameras that stay anchored to the
+  tracked entity as it moves through town.
+
 - The city adapts detail to distance and speed: citizens far from the camera
   update less frequently — their deferred time applies together when they are
   due again, so nothing freezes — and when the simulation runs fast enough
