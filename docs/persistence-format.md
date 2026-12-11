@@ -42,13 +42,14 @@ try/catch guards for private browsing or SSR contexts.
 URL parameters encode seed, camera position/target, and config flags for
 shareable configuration and navigation.
 
-| Parameter  | Type      | Description                     |
-| ---------- | --------- | ------------------------------- |
-| `seed`     | `number`  | World generation seed           |
-| `speed`    | `number`  | Simulation speed multiplier     |
-| `paused`   | `boolean` | Pause state (1/0 or true/false) |
-| `cx,cy,cz` | `number`  | Camera position (x, y, z)       |
-| `tx,ty,tz` | `number`  | Camera target (x, y, z)         |
+| Parameter    | Type      | Description                            |
+| ------------ | --------- | -------------------------------------- |
+| `seed`       | `number`  | World generation seed                  |
+| `population` | `number`  | Resident count for the generated world |
+| `speed`      | `number`  | Simulation speed multiplier            |
+| `paused`     | `boolean` | Pause state (1/0 or true/false)        |
+| `cx,cy,cz`   | `number`  | Camera position (x, y, z)              |
+| `tx,ty,tz`   | `number`  | Camera target (x, y, z)                |
 
 The `parseURL()` and `encodeURL()` functions in `src/persist/urlstate.ts`
 handle encoding/decoding. `readURL()` and `writeURL()` provide browser
@@ -59,5 +60,4 @@ for each field.
 
 ## Exclusions
 
-This module defines the data format and persistence logic only. UI controls
-for save/load/reset are not implemented here; they belong to a later card.
+This module defines the data format and persistence logic only. The save/load/reset UI, population configuration, and seed input live in `src/ui/persistence`, which composes these APIs.

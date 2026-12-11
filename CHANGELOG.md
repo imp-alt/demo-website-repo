@@ -10,6 +10,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- A world persistence panel lets you save the current city, load the saved
+  one back, and reset to a fresh default city; population and seed inputs
+  start a new world with any resident count or generation seed. The address
+  bar always reflects the running session — seed, population, speed, pause,
+  and camera view — so copying the link shares exactly what is on screen.
+
 - The city now has a camera suite: orbit, free-flight resting, street-level,
   and top-down views with smoothly eased transitions between them, plus
   citizen-following and vehicle-following cameras that stay anchored to the
