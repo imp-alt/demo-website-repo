@@ -18,10 +18,22 @@ import { buildStreetFurniture } from "./world/furniture/furniture.js";
 import { buildVegetation } from "./world/vegetation/vegetation.js";
 import { VehicleSystem } from "./sim/vehicles/index.js";
 import type { VehiclePurpose } from "./sim/vehicles/index.js";
-import { TrafficSystem } from "./sim/traffic/index.js";
+import { roadSegmentKey, TrafficSystem } from "./sim/traffic/index.js";
 import { TransitSystem } from "./sim/transit/index.js";
 import { AdaptiveUpdatePolicy } from "./sim/adaptive/index.js";
 import { RenderStateGate } from "./render/adaptive/index.js";
+import {
+  createOverlayPanel,
+  OverlayManager,
+  type OverlayEntity,
+} from "./render/overlays/index.js";
+import { WasteStorageSystem } from "./sim/waste/storage/index.js";
+import { CleanlinessSystem } from "./sim/environment/cleanliness/index.js";
+import {
+  type BuildingRates,
+  UtilityNetwork,
+} from "./sim/municipal/utilities/index.js";
+import { ELECTRICITY, WATER } from "./core/types/index.js";
 import {
   SimulationControls,
   createControlsPanel,
@@ -91,6 +103,70 @@ const TICK_SECONDS = 1 / tickRate;
 // around the work day add commuter demand. Each shuttle runs between two
 // endpoints of the road network so its motion stays continuous.
 const trafficSystem = new TrafficSystem(scaleWorld.navGraph);
+
+// --- Systems feeding the simulation overlays -------------------------------
+// The waste ledger registers one storage container per generated
+// placement; cleanliness groups those containers by district. The utility
+// network registers every building with kind-based consumption rates and
+// supplies sized above total demand. All three are pure state modules —
+// the tick loop drives them, and the overlay layers only read snapshots.
+const WASTE_CONTAINER_CAPACITY = 40;
+const wasteStorageSystem = new WasteStorageSystem();
+for (const placement of scaleWorld.city.buildings) {
+  wasteStorageSystem.registerBuildingStorage(
+    placement.id,
+    WASTE_CONTAINER_CAPACITY
+  );
+}
+const cleanlinessSystem = new CleanlinessSystem(wasteStorageSystem);
+for (const district of scaleWorld.city.districts) {
+  cleanlinessSystem.registerDistrict(
+    district.id,
+    scaleWorld.city.buildings
+      .filter((placement) => placement.districtId === district.id)
+      .map((placement) => placement.id)
+  );
+}
+
+/** Per-second consumption rates by building kind, in utility units. */
+function utilityRatesFor(type: string): BuildingRates {
+  switch (type) {
+    case "house":
+      return { electricity: 0.06, water: 0.05 };
+    case "grocery":
+    case "restaurant":
+    case "office":
+      return { electricity: 0.12, water: 0.1 };
+    case "factory":
+    case "warehouse":
+    case "waste":
+      return { electricity: 0.2, water: 0.08 };
+    default:
+      return { electricity: 0.08, water: 0.08 };
+  }
+}
+
+const utilityNetwork = new UtilityNetwork();
+let totalElectricityDemand = 0;
+let totalWaterDemand = 0;
+for (const placement of scaleWorld.city.buildings) {
+  const rates = utilityRatesFor(placement.type);
+  utilityNetwork.registerBuilding(placement.id, rates);
+  totalElectricityDemand += rates.electricity;
+  totalWaterDemand += rates.water;
+}
+// Headroom keeps whole-unit supply ahead of per-tick demand so the grid
+// reads operational; availability stays a derived network quantity.
+const UTILITY_SUPPLY_HEADROOM = 1.5;
+utilityNetwork.setSupplyCapacity(
+  ELECTRICITY,
+  totalElectricityDemand * UTILITY_SUPPLY_HEADROOM
+);
+utilityNetwork.setSupplyCapacity(
+  WATER,
+  totalWaterDemand * UTILITY_SUPPLY_HEADROOM
+);
+
 const vehicleSystem = new VehicleSystem(scaleWorld.navGraph, {
   traffic: trafficSystem,
 });
@@ -123,6 +199,10 @@ const vehicleTargets = new Map<string, Position>([
 // Seconds elapsed since the last simulation tick; drives the render-side
 // interpolation of vehicle meshes between tick positions.
 let secondsSinceTick = 0;
+
+// Set whenever a tick advances an overlay-fed system; the animation loop
+// collapses bursts into one marker refresh.
+let overlayStateDirty = true;
 
 // Camera→citizen distances refresh every few ticks rather than every tick:
 // the bands move slowly relative to the tick rate, and recomputing every
@@ -174,6 +254,10 @@ clock.onTick((tick) => {
   // Move the transit buses along their route, alight and board riders,
   // and send each arriving bus toward its next stop.
   transitSystem.advance(TICK_SECONDS);
+  // Advance the systems whose live state the simulation overlays read.
+  cleanlinessSystem.advance(TICK_SECONDS);
+  utilityNetwork.advance(TICK_SECONDS);
+  overlayStateDirty = true;
   secondsSinceTick = 0;
 });
 
@@ -483,6 +567,164 @@ document.body.appendChild(
 controls.onChange(syncAddressBar);
 syncAddressBar();
 
+// --- Simulation overlays -----------------------------------------------------
+// Five toggleable layers — waste, traffic, cleanliness, economy,
+// utilities — over the generated city. Every marker is built from state
+// the running systems already hold: container fill ratios, per-segment
+// congestion, district cleanliness, residents' employment, and utility
+// operation. Overlays start hidden and appear only when toggled.
+const placementById = new Map(
+  scaleWorld.city.buildings.map((placement) => [placement.id, placement])
+);
+const roadNodePositions = new Map(
+  scaleWorld.navGraph.nodes.map((node) => [node.id, node.position])
+);
+const housePlacements = scaleWorld.city.buildings.filter(
+  (placement) => placement.type === "house"
+);
+
+/** One ribbon entity per observed road segment, keyed like TrafficSystem. */
+function trafficOverlayEntities(): OverlayEntity[] {
+  const entities: OverlayEntity[] = [];
+  const seen = new Set<string>();
+  for (const edge of scaleWorld.navGraph.edges) {
+    if (edge.kind !== "road") {
+      continue;
+    }
+    const segmentId = roadSegmentKey(edge.from, edge.to);
+    if (seen.has(segmentId)) {
+      continue;
+    }
+    seen.add(segmentId);
+    const state = trafficSystem.segmentState(segmentId);
+    const from = roadNodePositions.get(edge.from);
+    const to = roadNodePositions.get(edge.to);
+    if (!state || !from || !to) {
+      continue;
+    }
+    entities.push({
+      id: segmentId,
+      position: from,
+      end: to,
+      value: state.congestion,
+    });
+  }
+  return entities;
+}
+
+/** One marker per registered waste container, coloured by fullness. */
+function wasteOverlayEntities(): OverlayEntity[] {
+  const entities: OverlayEntity[] = [];
+  for (const containerId of wasteStorageSystem.listBuildingStorageIds()) {
+    const container = wasteStorageSystem.storageOf(containerId);
+    const placement = placementById.get(containerId);
+    if (!container || !placement || container.capacity <= 0) {
+      continue;
+    }
+    entities.push({
+      id: containerId,
+      position: placement.position,
+      value: container.total / container.capacity,
+    });
+  }
+  return entities;
+}
+
+/** One tint plane per district, coloured by its cleanliness stress. */
+function cleanlinessOverlayEntities(): OverlayEntity[] {
+  const entities: OverlayEntity[] = [];
+  for (const district of scaleWorld.city.districts) {
+    const state = cleanlinessSystem.districtOf(district.id);
+    if (!state) {
+      continue;
+    }
+    const { minX, maxX, minZ, maxZ } = district.bounds;
+    entities.push({
+      id: district.id,
+      position: {
+        x: (minX + maxX) / 2,
+        y: 0,
+        z: (minZ + maxZ) / 2,
+      },
+      value: 1 - state.cleanliness / 100,
+      footprint: {
+        width: Math.max(0, maxX - minX),
+        depth: Math.max(0, maxZ - minZ),
+      },
+    });
+  }
+  return entities;
+}
+
+/** One marker per house, coloured by its share of residents without work. */
+function economyOverlayEntities(): OverlayEntity[] {
+  const homes = new Map<string, { total: number; unemployed: number }>();
+  for (const house of housePlacements) {
+    homes.set(house.id, { total: 0, unemployed: 0 });
+  }
+  for (const citizen of scaleWorld.citizens) {
+    const entry =
+      citizen.homeBuildingId !== null
+        ? homes.get(citizen.homeBuildingId)
+        : undefined;
+    if (!entry) {
+      continue;
+    }
+    entry.total += 1;
+    if (citizen.workBuildingId === null) {
+      entry.unemployed += 1;
+    }
+  }
+  return housePlacements.map((house) => {
+    const entry = homes.get(house.id)!;
+    return {
+      id: house.id,
+      position: house.position,
+      value: entry.total > 0 ? entry.unemployed / entry.total : 0,
+    };
+  });
+}
+
+/** One marker per supplied building, red while any demand goes unmet. */
+function utilityOverlayEntities(): OverlayEntity[] {
+  const entities: OverlayEntity[] = [];
+  for (const state of utilityNetwork.allBuildings()) {
+    const placement = placementById.get(state.buildingId);
+    if (!placement) {
+      continue;
+    }
+    entities.push({
+      id: state.buildingId,
+      position: placement.position,
+      value: state.operational ? 0 : 1,
+    });
+  }
+  return entities;
+}
+
+const overlayManager = new OverlayManager(objects.scene);
+
+/** Rebuilds every overlay snapshot from current simulation state. */
+function applySimulationOverlays(): void {
+  overlayManager.setAllMarkers({
+    waste: wasteOverlayEntities(),
+    traffic: trafficOverlayEntities(),
+    cleanliness: cleanlinessOverlayEntities(),
+    economy: economyOverlayEntities(),
+    utilities: utilityOverlayEntities(),
+  });
+}
+
+document.body.appendChild(
+  createOverlayPanel(overlayManager, () => applySimulationOverlays())
+);
+
+// Marker refreshes follow simulation truth at a few Hz: catch-up tick
+// bursts collapse into one pass, and paused sessions still refresh on
+// demand through the panel's toggle callback.
+const OVERLAY_REFRESH_MS = 250;
+let lastOverlayRefreshMs = 0;
+
 // Handle window resize.
 window.addEventListener("resize", () => {
   const width = window.innerWidth;
@@ -586,6 +828,16 @@ function animate(): void {
   // Feed the observed frame pacing back into the governor and refresh the
   // opt-in readout twice a second.
   frameBudget.recordFrame(Math.max(rawElapsed, 1e-6) * 1000);
+  // Refresh overlay markers when simulation ticks landed and the previous
+  // refresh is older than the overlay interval.
+  if (
+    overlayStateDirty &&
+    currentTime - lastOverlayRefreshMs >= OVERLAY_REFRESH_MS
+  ) {
+    overlayStateDirty = false;
+    lastOverlayRefreshMs = currentTime;
+    applySimulationOverlays();
+  }
   // Refresh the shareable address bar about once a second so the link
   // tracks the view without rewriting history every frame.
   if (currentTime - lastUrlSyncMs >= URL_SYNC_INTERVAL_MS) {
