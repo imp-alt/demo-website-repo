@@ -10,6 +10,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Worlds can now grow terrain: a seeded world generates rolling hills,
+  open plains, woods, and a river carved continuously across the map, with
+  every cell reporting its elevation and whether it may be built on or
+  walked across. Flatland worlds remain available — a definition without
+  terrain, or asking for "flatlands", keeps generating the classic flat
+  square-grid city.
+
 - Residents of the live city now feel time pass: hunger, thirst, energy,
   hygiene, comfort, social, and leisure rise for every citizen as the
   simulation runs, and once a need turns urgent the citizen sets out for a
