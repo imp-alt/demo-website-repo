@@ -1,6 +1,11 @@
 import * as THREE from "three";
 import type { Citizen } from "../core/types/index.js";
 import {
+  advanceCitizenPose,
+  createCitizenPoseState,
+  type CitizenPoseState,
+} from "./animation/index.js";
+import {
   FrustumCuller,
   InstancedEntityBatch,
   selectLodTier,
@@ -32,6 +37,16 @@ export interface CrowdRendererOptions {
   readonly capacity?: number;
 }
 
+/** Per-sweep refresh options. */
+export interface CrowdUpdateOptions {
+  /**
+   * Cyclic gait poses on or off. Off (reduced motion) keeps every citizen
+   * upright and bob-free; facing still follows travel because it is a static
+   * orientation read from simulated movement, not an animated loop.
+   */
+  readonly animatePoses?: boolean;
+}
+
 /**
  * Draws a population of citizens through one instanced batch.
  *
@@ -45,6 +60,12 @@ export interface CrowdRendererOptions {
  * Citizens move on simulation ticks, not frames: between ticks their cached
  * transform is still valid, so unchanged, still-visible citizens cost no
  * buffer writes at all.
+ *
+ * Gait comes from {@link advanceCitizenPose}: stride phase advances only with
+ * walked distance, so a walk reads as heading, forward lean, and a small bob,
+ * and a citizen that stops settles onto one final neutral write. With the
+ * simulation paused nothing moves and no pose changes — the crowd never runs
+ * a decorative loop of its own.
  */
 export class CitizenCrowdRenderer {
   private readonly citizens: readonly Citizen[];
@@ -54,6 +75,10 @@ export class CitizenCrowdRenderer {
   private readonly writtenVisible: boolean[];
   private readonly writtenX: number[];
   private readonly writtenZ: number[];
+  /** Per-citizen gait state: accumulated stride phase and held heading. */
+  private readonly poses: CitizenPoseState[];
+  /** True while the last sweep counted the citizen as actually moving. */
+  private readonly moving: boolean[];
 
   constructor(
     scene: THREE.Scene,
@@ -101,6 +126,8 @@ export class CitizenCrowdRenderer {
     this.writtenVisible = citizens.map(() => true);
     this.writtenX = citizens.map((c) => c.position.x);
     this.writtenZ = citizens.map((c) => c.position.z);
+    this.poses = citizens.map(() => createCitizenPoseState());
+    this.moving = citizens.map(() => false);
   }
 
   /** Number of citizens held by the batch. */
@@ -112,7 +139,12 @@ export class CitizenCrowdRenderer {
    * Refreshes instance transforms for the current camera and adaptive level.
    * Call once per rendered frame after the camera has moved.
    */
-  update(camera: THREE.PerspectiveCamera, level: AdaptiveLevel): void {
+  update(
+    camera: THREE.PerspectiveCamera,
+    level: AdaptiveLevel,
+    options: CrowdUpdateOptions = {}
+  ): void {
+    const animatePoses = options.animatePoses ?? true;
     this.culler.update(camera);
     const maxDistance = RENDER_DISTANCE_BY_LEVEL[level];
     const maxDistanceSq = maxDistance * maxDistance;
@@ -132,24 +164,37 @@ export class CitizenCrowdRenderer {
         selectLodTier(Math.sqrt(distSq)) < 2 &&
         this.culler.isVisible(citizen.position);
 
-      if (visible === this.writtenVisible[i]) {
-        const unchanged =
-          citizen.position.x === this.writtenX[i] &&
-          citizen.position.z === this.writtenZ[i];
-        if (unchanged) {
-          continue;
-        }
+      const moved =
+        citizen.position.x !== this.writtenX[i] ||
+        citizen.position.z !== this.writtenZ[i];
+
+      // Skip only when nothing observable changed: identical visibility, an
+      // unchanged position, and no pending settle write from a stop.
+      if (visible === this.writtenVisible[i] && !moved && !this.moving[i]) {
+        continue;
       }
 
       if (visible) {
-        this.batch.place(citizen.id, {
-          x: citizen.position.x,
-          y: citizen.position.y + GROUND_OFFSET_Y,
-          z: citizen.position.z,
-        });
+        const pose = advanceCitizenPose(
+          this.poses[i],
+          citizen.position.x - this.writtenX[i],
+          citizen.position.z - this.writtenZ[i],
+          animatePoses
+        );
+        this.batch.place(
+          citizen.id,
+          {
+            x: citizen.position.x,
+            y: citizen.position.y + GROUND_OFFSET_Y + pose.bobY,
+            z: citizen.position.z,
+          },
+          { rotationY: pose.yaw, rotationX: pose.lean }
+        );
+        this.moving[i] = pose.moving;
       } else {
         // Zero-scale parking hides the instance without touching live count.
         this.batch.place(citizen.id, { x: 0, y: 0, z: 0 }, { scale: 0 });
+        this.moving[i] = false;
       }
       this.writtenVisible[i] = visible;
       this.writtenX[i] = citizen.position.x;

@@ -110,17 +110,22 @@ export class InstancedEntityBatch {
   }
 
   /**
-   * Places `id` at `position`, optionally rotated around Y and uniformly
-   * scaled. Refuses unknown ids so a missed `add` surfaces immediately.
+   * Places `id` at `position`, optionally rotated around Y (and leaned
+   * forward around local X) and uniformly scaled. Refuses unknown ids so a
+   * missed `add` surfaces immediately.
    */
   place(
     id: string,
     position: Position,
-    options: { readonly rotationY?: number; readonly scale?: number } = {}
+    options: {
+      readonly rotationY?: number;
+      readonly rotationX?: number;
+      readonly scale?: number;
+    } = {}
   ): void {
     const slot = this.requireSlot(id);
     this.dummy.position.set(position.x, position.y, position.z);
-    this.dummy.rotation.set(0, options.rotationY ?? 0, 0);
+    this.dummy.rotation.set(options.rotationX ?? 0, options.rotationY ?? 0, 0);
     this.dummy.scale.setScalar(options.scale ?? 1);
     this.dummy.updateMatrix();
     this.currentMesh.setMatrixAt(slot, this.dummy.matrix);
