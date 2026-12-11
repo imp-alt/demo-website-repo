@@ -22,6 +22,10 @@ import { TrafficSystem } from "./sim/traffic/index.js";
 import { TransitSystem } from "./sim/transit/index.js";
 import { AdaptiveUpdatePolicy } from "./sim/adaptive/index.js";
 import { RenderStateGate } from "./render/adaptive/index.js";
+import {
+  SimulationControls,
+  createControlsPanel,
+} from "./ui/controls/index.js";
 import { FrameBudget, type AdaptiveLevel } from "./render/perf/frame-budget.js";
 import type { Position } from "./core/types/index.js";
 import {
@@ -312,8 +316,11 @@ const rig = new CameraRig(renderer.domElement);
 // afternoon so the first view is daylight and night arrives shortly after.
 const dayNight = new DayNightSystem({ secondsPerDay: 120, startHour: 14 });
 
-// Start the simulation clock.
-clock.resume();
+// Simulation controls gate and scale frame time for both the clock and the
+// day/night cycle: pause/resume, speed presets, single-step while paused,
+// and jump-to-time-of-day. The controls own no simulation state themselves.
+const controls = new SimulationControls(clock, dayNight);
+document.body.appendChild(createControlsPanel(controls));
 
 // Handle window resize.
 window.addEventListener("resize", () => {
@@ -346,14 +353,12 @@ function animate(): void {
   lastTime = currentTime;
   const elapsed = Math.min(rawElapsed, MAX_FRAME_SECONDS);
 
-  // Advance and apply the day/night cycle (sky, lights, emissives) before
-  // the clock fires ticks: the tick handler reads the current hour from
-  // here for traffic demand, so the hour must not lag behind the tick.
-  dayNight.advance(elapsed);
+  // Advance and apply the day/night cycle (sky, lights, emissives) through
+  // the controls before the clock fires ticks: the tick handler reads the
+  // current hour from here for traffic demand, so the hour must not lag
+  // behind the tick. Paused or sped-up time is decided inside the controls.
+  const ticksFired = controls.advance(elapsed);
   dayNight.apply(objects.scene, objects.lights);
-
-  // Advance the simulation clock by the elapsed time.
-  const ticksFired = clock.update(elapsed);
 
   // Apply the governor's adaptive level: refresh decision cadence when the
   // level changed, then draw the crowd at that level's detail.
@@ -379,8 +384,9 @@ function animate(): void {
 
   // Sync vehicle meshes with the fraction of the current tick interval
   // already elapsed, blending each vehicle between its previous and
-  // current simulation-tick positions.
-  secondsSinceTick += elapsed;
+  // current simulation-tick positions. Scaled elapsed keeps interpolation
+  // consistent with the speed multiplier the controls applied.
+  secondsSinceTick += controls.scaledElapsed;
   const vehicleAlpha = Math.min(1, secondsSinceTick / TICK_SECONDS);
   for (const [id, mesh] of vehicleMeshes) {
     const position = vehicleSystem.renderPosition(id, vehicleAlpha);
