@@ -17,6 +17,13 @@ export interface TintedInstanceLayerOptions {
   readonly geometry: THREE.BufferGeometry;
   /** Per-instance material opacity; depth writes stay off. */
   readonly opacity: number;
+  /**
+   * When true the instances draw over scene geometry instead of being
+   * occluded by it. Point-style markers set this: a marker parked over a
+   * building must stay visible whether it floats under a roof peak or
+   * between taller neighbours.
+   */
+  readonly ignoreDepth?: boolean;
   /** Computes each instance transform from its entity. */
   readonly writeTransform: InstanceTransformWriter;
 }
@@ -91,6 +98,7 @@ export class TintedInstanceLayer implements OverlayLayer {
       transparent: true,
       opacity: options.opacity,
       depthWrite: false,
+      depthTest: options.ignoreDepth === true ? false : true,
     });
     // Every layer owns its instanced mesh from construction, empty until
     // the first snapshot arrives, so toggling never depends on marker timing.
