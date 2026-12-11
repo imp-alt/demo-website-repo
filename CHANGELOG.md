@@ -10,6 +10,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- A Simulation Laboratory view turns the city into a test bench: configure a
+  named experiment with a scenario hour and a tick budget and watch it run,
+  with per-tick samples of congestion, cleanliness, and utility availability
+  summarized as min/avg/max; control scenario time with pause, single-step,
+  speed presets, rush-hour/off-peak jumps; toggle traffic-stress, utility,
+  and cleanliness diagnostic overlays; and read bounded wall-clock tick-cost
+  measurements — average, max, p95, and achieved rate against the configured
+  clock.
+
 - A City Chronicle view records how the city changes over time: a historical
   timeline of observed moments with population, cleanliness, congestion, and open
   outages; per-metric time-series trends with sparklines; notable incidents such
