@@ -7,6 +7,7 @@ import {
 import { createLiveWorld } from "./sim/live-world.js";
 import { createLiveCityView } from "./views/live/index.js";
 import { createCitizenObservatoryView } from "./views/citizen-observatory/index.js";
+import { createEconomicObservatoryView } from "./views/economic-observatory/index.js";
 
 // --- Scale configuration ---------------------------------------------------
 // The world comes from URL parameters so observers can reproduce a city or
@@ -34,11 +35,16 @@ const world = createLiveWorld({ seed: WORLD_SEED, population: POPULATION });
 // One view runs per page load over the single shared world above. Live City
 // is the primary experience; ?view=observatory opens the Citizen Observatory,
 // the DOM-based companion for inspecting individual residents' decisions,
-// relationships, history, and live positions. Full view navigation with state
-// hand-off arrives with the view-navigation milestone.
+// relationships, history, and live positions; ?view=economic opens the
+// Economic Observatory, the read-only panel for resource circulation,
+// employment, business performance, and supply chains. Full view navigation
+// with state hand-off arrives with the view-navigation milestone.
 const viewParam = new URLSearchParams(window.location.search).get("view");
 
-if (viewParam === "observatory") {
+if (viewParam === "economic") {
+  const economicObservatoryView = createEconomicObservatoryView({ world });
+  economicObservatoryView.start();
+} else if (viewParam === "observatory") {
   const observatoryView = createCitizenObservatoryView({ world });
   observatoryView.start();
 } else {

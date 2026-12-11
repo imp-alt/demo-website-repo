@@ -10,6 +10,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Opening `?view=economic` brings up the Economic Observatory over the same
+  running city: four live panels — resource circulation (district waste loads,
+  cleanliness, and electricity/water supply), employment (who works where, by
+  district and workplace kind, with top employers), business performance
+  (staffing and recent visitor traffic for every workplace), and supply chains
+  (production, storage, and retail nodes plus the active delivery and waste
+  shuttles). A link back preserves the running city.
+
 - The Buildings and Districts view reads the whole city one section at a
   time: pick a building to inspect its kind, district, capacity, who is at
   its door, and what its storage holds; scan every district's day-partitioned
