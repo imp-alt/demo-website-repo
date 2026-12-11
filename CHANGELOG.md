@@ -10,6 +10,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- A demonstration mode at `?view=scenarios` lets anyone discover the living
+  city in minutes: eight scenario cards — A Day in the Life, Rush Hour, Lunch
+  Break, Supply Shortage, Garbage Crisis, Economic Circulation, Nightfall, and
+  Population Stress Test — each sets up a genuine state of the live simulation
+  and streams what the city actually did into a timestamped timeline.
+
 - A Simulation Laboratory view turns the city into a test bench: configure a
   named experiment with a scenario hour and a tick budget and watch it run,
   with per-tick samples of congestion, cleanliness, and utility availability
