@@ -501,6 +501,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   3D city; the live scene and every view open clean, with no development
   placeholder text across the sky.
 
+- Generated cities no longer stack buildings on top of each other or repeat
+  one institution: every footprint lands clear of its neighbours inside its
+  block, buildings face the street they line (instead of all facing one way),
+  and a settlement keeps a single hospital rather than several duplicates at
+  the same spot.
+
 ## [0.1.0]
 
 ### Added
