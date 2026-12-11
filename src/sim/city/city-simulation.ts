@@ -27,6 +27,7 @@ import type {
   CitySimulationOptions,
   CitizenPhase,
   CitizenRuntimeState,
+  CitizenUpdateGate,
   DecisionStats,
 } from "./types.js";
 
@@ -117,6 +118,8 @@ interface Runner {
   reliefRates: Readonly<Partial<Record<NeedKey, number>>> | null;
   /** The active travel activity; non-null only while traveling. */
   travel: TravelActivity | null;
+  /** Simulated seconds deferred by the update gate, flushed when due. */
+  pendingSeconds: number;
 }
 
 function readPersonality(citizen: Citizen): CitizenPersonality | null {
@@ -176,6 +179,7 @@ export class CitySimulation {
   }[];
   private readonly occupancyTracker = new OccupancyTracker();
   private readonly needConfig: NeedConfig;
+  private readonly updateGate: CitizenUpdateGate | null;
   private readonly secondsPerDayValue: number;
   private readonly startHourValue: number;
   private readonly mapExtent: {
@@ -185,6 +189,8 @@ export class CitySimulation {
 
   private totalDecisions = 0;
   private staysCompleted = 0;
+  private ticksRun = 0;
+  private deferredUpdateCount = 0;
   private readonly decisionsByActivity = new Map<ActivityId, number>();
   private simTime = 0;
 
@@ -202,6 +208,7 @@ export class CitySimulation {
     this.citizens = assembled.citizens;
     this.mapExtent = assembled.generated.map;
     this.needConfig = DEFAULT_NEED_CONFIG;
+    this.updateGate = options.updateGate ?? null;
     this.secondsPerDayValue = options.secondsPerDay ?? DEFAULT_SECONDS_PER_DAY;
     if (!(this.secondsPerDayValue > 0)) {
       throw new RangeError("secondsPerDay must be positive");
@@ -236,6 +243,7 @@ export class CitySimulation {
         stayEndsAt: 0,
         reliefRates: null,
         travel: null,
+        pendingSeconds: 0,
       };
       return runner;
     });
@@ -292,26 +300,49 @@ export class CitySimulation {
     };
   }
 
+  /** Number of citizen updates the gate deferred since construction. */
+  get skippedUpdates(): number {
+    return this.deferredUpdateCount;
+  }
+
   /**
    * Advances the whole city by `dt` simulated seconds: needs accumulate for
    * everyone, then each citizen advances one step of their loop. Non-positive
    * or non-finite durations are ignored without changing any state.
+   *
+   * When an update gate was supplied at construction, citizens it declines
+   * for this tick defer their work: the seconds accumulate and apply on
+   * their next due tick. Without a gate every citizen runs every tick,
+   * exactly as before the seam existed.
    */
   update(dt: number): void {
     if (!Number.isFinite(dt) || dt <= 0) {
       return;
     }
     this.simTime += dt;
+    this.ticksRun += 1;
     const hour = this.timeOfDay;
 
     for (const runner of this.runners) {
-      this.accumulate(runner, dt);
+      if (
+        this.updateGate !== null &&
+        !this.updateGate(runner.citizen.id, this.ticksRun)
+      ) {
+        runner.pendingSeconds += dt;
+        this.deferredUpdateCount += 1;
+        continue;
+      }
+      // A gated citizen replays its deferred seconds together with the
+      // current tick's, so slowing never silently drops simulated time.
+      const effectiveDt = dt + runner.pendingSeconds;
+      runner.pendingSeconds = 0;
+      this.accumulate(runner, effectiveDt);
       switch (runner.phase) {
         case "idle":
           this.tryDecide(runner, hour);
           break;
         case "traveling":
-          this.advanceTravel(runner, dt);
+          this.advanceTravel(runner, effectiveDt);
           break;
         case "inside":
           this.advanceStay(runner);

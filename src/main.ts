@@ -20,6 +20,8 @@ import { VehicleSystem } from "./sim/vehicles/index.js";
 import type { VehiclePurpose } from "./sim/vehicles/index.js";
 import { TrafficSystem } from "./sim/traffic/index.js";
 import { TransitSystem } from "./sim/transit/index.js";
+import { AdaptiveUpdatePolicy } from "./sim/adaptive/index.js";
+import { RenderStateGate } from "./render/adaptive/index.js";
 import { FrameBudget, type AdaptiveLevel } from "./render/perf/frame-budget.js";
 import type { Position } from "./core/types/index.js";
 import {
@@ -58,7 +60,14 @@ const scaleWorld = createScaleCityWorld({
   seed: WORLD_SEED,
   population: POPULATION,
 });
-const populationSim = new PopulationSim(scaleWorld);
+
+// Distance-banded update cadence: citizens far from the camera simulate at
+// a reduced tick frequency while their deferred seconds flush together on
+// due ticks, so slowing never silently drops simulated time.
+const adaptiveDetail = new AdaptiveUpdatePolicy();
+const populationSim = new PopulationSim(scaleWorld, {
+  updateGate: (citizenId, tick) => adaptiveDetail.shouldRun(citizenId, tick),
+});
 
 // Simulation clock at 10 ticks per second; every tick steps the whole
 // population one fixed interval along its walked routes.
@@ -104,10 +113,35 @@ const vehicleTargets = new Map<string, Position>([
 // interpolation of vehicle meshes between tick positions.
 let secondsSinceTick = 0;
 
-clock.onTick(() => {
+// Camera→citizen distances refresh every few ticks rather than every tick:
+// the bands move slowly relative to the tick rate, and recomputing every
+// tick would cost more than the reduced-frequency updates save.
+const ADAPTIVE_DISTANCE_REFRESH_TICKS = 5;
+
+function feedAdaptiveDistances(): void {
+  const cameraPosition = rig.camera.position;
+  const distances = new Map<string, number>();
+  for (const citizen of populationSim.citizens) {
+    distances.set(
+      citizen.id,
+      Math.hypot(
+        citizen.position.x - cameraPosition.x,
+        citizen.position.y - cameraPosition.y,
+        citizen.position.z - cameraPosition.z
+      )
+    );
+  }
+  adaptiveDetail.setDistances(distances);
+}
+
+clock.onTick((tick) => {
+  if (tick % ADAPTIVE_DISTANCE_REFRESH_TICKS === 0) {
+    feedAdaptiveDistances();
+  }
   // Step every citizen one fixed interval; decisions inside are staggered by
-  // the scheduler so no single tick replans the whole population.
-  populationSim.step(TICK_SECONDS, clock.currentTick);
+  // the scheduler so no single tick replans the whole population, and the
+  // distance band decides who actually runs this tick.
+  populationSim.step(TICK_SECONDS, tick);
 
   // Feed the traffic system the current hour of day so rush-hour demand
   // tracks the day/night cycle, then advance vehicle movement — which
@@ -295,6 +329,15 @@ let lastTime = performance.now();
 // fixed-tick clock from firing a catch-up storm of full-population steps.
 const MAX_FRAME_SECONDS = 0.25;
 
+// Collapses bursts of simulation ticks into one render pass: when catch-up
+// ticks pile up between frames, only the final state is synced and drawn —
+// never every intermediate one.
+const frameGate = new RenderStateGate();
+
+// Last camera position the crowd sweep reflected; an orbiting camera still
+// needs a refresh even on frames where no simulation tick landed.
+const lastCrowdCamera = new THREE.Vector3(Number.NaN, Number.NaN, Number.NaN);
+
 function animate(): void {
   requestAnimationFrame(animate);
 
@@ -310,7 +353,7 @@ function animate(): void {
   dayNight.apply(objects.scene, objects.lights);
 
   // Advance the simulation clock by the elapsed time.
-  clock.update(elapsed);
+  const ticksFired = clock.update(elapsed);
 
   // Apply the governor's adaptive level: refresh decision cadence when the
   // level changed, then draw the crowd at that level's detail.
@@ -319,7 +362,20 @@ function animate(): void {
     appliedLevel = level;
     populationSim.setDecisionInterval(DECISION_INTERVAL_BY_LEVEL[level]);
   }
-  crowd.update(rig.camera, appliedLevel);
+
+  // Sweep crowd instances only when something observable changed: a
+  // simulation tick landed or the camera moved. Catch-up ticks collapse
+  // into this single pass over the final state, and fully idle frames skip
+  // the sweep because instances already hold current truth.
+  const cameraPosition = rig.camera.position;
+  const crowdNeedsRefresh =
+    frameGate.recordTicks(ticksFired) ||
+    !cameraPosition.equals(lastCrowdCamera);
+  if (crowdNeedsRefresh) {
+    crowd.update(rig.camera, appliedLevel);
+    frameGate.markRendered();
+    lastCrowdCamera.copy(cameraPosition);
+  }
 
   // Sync vehicle meshes with the fraction of the current tick interval
   // already elapsed, blending each vehicle between its previous and

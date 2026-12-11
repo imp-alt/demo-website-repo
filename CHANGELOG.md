@@ -10,6 +10,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The city adapts detail to distance and speed: citizens far from the camera
+  update less frequently — their deferred time applies together when they are
+  due again, so nothing freezes — and when the simulation runs fast enough
+  for several steps to land between frames, only the final state is shown and
+  the intermediate ones are skipped.
+
 - The demo city now grows to about 1,000 simulated inhabitants across a few
   hundred generated buildings: residents walk real routes between home,
   work, and nearby errands, detail scales down automatically when frames run

@@ -207,6 +207,12 @@ export interface PopulationSimOptions {
   readonly gridCellSize?: number;
   /** Radius of the nearby-destination query, in world units. */
   readonly errandRadius?: number;
+  /**
+   * Optional per-citizen cadence gate; without one every citizen steps
+   * every tick. A gated citizen banks its skipped seconds and replays them
+   * together on a due tick, so reduced frequency never drops simulated time.
+   */
+  readonly updateGate?: (citizenId: string, tick: number) => boolean;
 }
 
 /** Per-agent walking and dwelling state; kept outside the frozen Citizen. */
@@ -222,6 +228,8 @@ interface Agent {
   idleSinceTick: number | null;
   /** Ticks the agent stands still after arriving before deciding again. */
   dwellTicks: number;
+  /** Simulated seconds banked while the update gate deferred this agent. */
+  pendingSeconds: number;
 }
 
 /** Chance a decision heads straight home / straight to work; rest are errands. */
@@ -256,12 +264,16 @@ export class PopulationSim {
   private readonly scheduler: CadenceScheduler;
   private readonly walkSpeed: number;
   private readonly errandRadius: number;
+  private readonly updateGate:
+    ((citizenId: string, tick: number) => boolean) | null;
+  private deferredUpdateCount = 0;
 
   constructor(world: ScaleCityWorld, options: PopulationSimOptions = {}) {
     this.world = world;
     this.graph = world.navGraph;
     this.walkSpeed = options.walkSpeed ?? WALK_SPEED;
     this.errandRadius = options.errandRadius ?? 60;
+    this.updateGate = options.updateGate ?? null;
     for (const node of this.graph.nodes) {
       this.nodeById.set(node.id, node);
     }
@@ -288,6 +300,7 @@ export class PopulationSim {
         targetNodeId: null,
         idleSinceTick: null,
         dwellTicks: rand.nextInt(0, 30),
+        pendingSeconds: 0,
       });
     }
   }
@@ -300,6 +313,15 @@ export class PopulationSim {
   /** Number of tracked agents. */
   get size(): number {
     return this.agents.length;
+  }
+
+  /**
+   * Cumulative agent-steps the update gate deferred; zero without a gate.
+   * Exposed so the saving a distance-banded cadence produces is measurable
+   * rather than asserted from the inside.
+   */
+  get skippedUpdates(): number {
+    return this.deferredUpdateCount;
   }
 
   /**
@@ -319,6 +341,20 @@ export class PopulationSim {
     const due = new Set(this.scheduler.dueEntities("decide", tick));
 
     for (const agent of this.agents) {
+      if (
+        this.updateGate !== null &&
+        !this.updateGate(agent.citizen.id, tick)
+      ) {
+        // Bank the skipped seconds: a gated agent replays them together
+        // with the current tick's on its next due tick, so slowing never
+        // silently drops simulated time.
+        agent.pendingSeconds += dt;
+        this.deferredUpdateCount += 1;
+        continue;
+      }
+      const effectiveDt = dt + agent.pendingSeconds;
+      agent.pendingSeconds = 0;
+
       if (agent.path === null) {
         // Idle: mark the arrival moment on first contact, then act on a due
         // decision once the dwell has elapsed.
@@ -334,7 +370,7 @@ export class PopulationSim {
         continue;
       }
 
-      let budget = this.walkSpeed * dt;
+      let budget = this.walkSpeed * effectiveDt;
       // The Citizen interface is readonly for consumers; movement owns the
       // position field, following the cast convention in src/sim/movement.ts.
       const mutable = agent.citizen as { position: Position };
