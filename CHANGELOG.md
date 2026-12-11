@@ -10,6 +10,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- A Municipal Services view shows how the city is serviced: every waste
+  storage and public bin with what it holds, what overflowed, and where the
+  collection shuttle is; electricity and water supply lines with availability,
+  unmet demand, and outage history; per-district environmental cleanliness;
+  and derived service coverage showing which districts' buildings both power
+  and waste services reach.
+
 - A Transportation Center view shows how the city moves: the navigation
   graph's nodes, edges, and drivable road segments; citywide traffic and
   congestion with the worst-hit segments highlighted; every delivery and
