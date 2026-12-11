@@ -6,6 +6,7 @@ import {
 } from "./sim/population.js";
 import { createLiveWorld } from "./sim/live-world.js";
 import { createLiveCityView } from "./views/live/index.js";
+import { createCitizenObservatoryView } from "./views/citizen-observatory/index.js";
 
 // --- Scale configuration ---------------------------------------------------
 // The world comes from URL parameters so observers can reproduce a city or
@@ -29,13 +30,23 @@ const POPULATION =
 // observes the same deterministic simulation.
 const world = createLiveWorld({ seed: WORLD_SEED, population: POPULATION });
 
-// --- Live City view ------------------------------------------------------------
-// The primary experience: the interactive 3D world with real-time navigation
-// and observation. Other views are excluded from this entry.
-const liveCityView = createLiveCityView({
-  world,
-  seed: WORLD_SEED,
-  population: POPULATION,
-  urlState,
-});
-liveCityView.start();
+// --- View mounting ---------------------------------------------------------------
+// One view runs per page load over the single shared world above. Live City
+// is the primary experience; ?view=observatory opens the Citizen Observatory,
+// the DOM-based companion for inspecting individual residents' decisions,
+// relationships, history, and live positions. Full view navigation with state
+// hand-off arrives with the view-navigation milestone.
+const viewParam = new URLSearchParams(window.location.search).get("view");
+
+if (viewParam === "observatory") {
+  const observatoryView = createCitizenObservatoryView({ world });
+  observatoryView.start();
+} else {
+  const liveCityView = createLiveCityView({
+    world,
+    seed: WORLD_SEED,
+    population: POPULATION,
+    urlState,
+  });
+  liveCityView.start();
+}
