@@ -128,8 +128,18 @@ export function createControlsPanel(
 
   // The clock keeps ticking while the panel is up, so refresh the time
   // readout and slider position a few times per second as well; discrete
-  // control changes re-render immediately through onChange.
-  window.setInterval(render, 250);
+  // control changes re-render immediately through onChange. Once the owning
+  // view detaches the panel the timer clears itself, so navigation never
+  // leaves an orphaned loop refreshing removed DOM.
+  let renderTimer = 0;
+  function renderWhileAttached(): void {
+    if (!panel.isConnected) {
+      window.clearInterval(renderTimer);
+      return;
+    }
+    render();
+  }
+  renderTimer = window.setInterval(renderWhileAttached, 250);
   controls.onChange(render);
 
   render();

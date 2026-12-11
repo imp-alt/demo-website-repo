@@ -53,11 +53,15 @@ const TOOL_BUTTON_STYLE = [
 export interface EconomicObservatoryViewOptions {
   /** The shared assembled world this view observes. */
   readonly world: LiveWorld;
+  /** True when this is the page's first mount; a remount inherits run state from the clock. */
+  readonly firstMount: boolean;
 }
 
 /** A mounted Economic Observatory view; start() begins the simulation loop. */
 export interface EconomicObservatoryView {
   start(): void;
+  /** Stops the frame loop, unsubscribes the clock, and removes the view. */
+  destroy(): void;
 }
 
 /**
@@ -74,7 +78,7 @@ export interface EconomicObservatoryView {
 export function createEconomicObservatoryView(
   options: EconomicObservatoryViewOptions
 ): EconomicObservatoryView {
-  const { world } = options;
+  const { world, firstMount } = options;
   const scaleWorld = world.scaleWorld;
 
   // The page shell ships a decorative placeholder and locks scrolling for
@@ -118,16 +122,8 @@ export function createEconomicObservatoryView(
   navRow.style.cssText =
     "display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px";
 
-  // The way back preserves every world parameter except the view switch, so
-  // Live City reopens on the exact same seeded city.
-  const backParams = new URLSearchParams(window.location.search);
-  backParams.delete("view");
-  const backQuery = backParams.toString();
-  const backLink = document.createElement("a");
-  backLink.textContent = "\u2190 Back to Live City";
-  backLink.href = `${window.location.pathname}${backQuery === "" ? "" : `?${backQuery}`}`;
-  backLink.style.cssText = "font-size:13px;color:#0969da";
-
+  // View switching lives in the navigation switcher; a reload-based back
+  // link would rebuild the seeded city and lose the running session.
   const runButton = document.createElement("button");
   runButton.type = "button";
   runButton.style.cssText = TOOL_BUTTON_STYLE;
@@ -140,7 +136,7 @@ export function createEconomicObservatoryView(
   status.setAttribute("role", "status");
   status.style.cssText = [...MUTED_STYLE.split(";"), "margin:0"].join(";");
 
-  navRow.append(backLink, runButton, stepButton, status);
+  navRow.append(runButton, stepButton, status);
   header.append(title, tagline, navRow);
   root.append(header);
   document.body.appendChild(root);
@@ -405,19 +401,24 @@ export function createEconomicObservatoryView(
     );
   }
 
-  world.clock.onTick((tick) => {
+  const unsubscribeTick = world.clock.onTick((tick) => {
     world.stepTick(tick, hourOfDay(), bandCenter);
   });
 
-  let running = false;
+  // Run state comes from the shared clock, so a session paused in one view
+  // opens paused here too; the clock carries the truth across switches.
+  let running = world.clock.state === "running";
   let lastFrameMs = 0;
+  let frameRequest: number | null = null;
 
   function frame(nowMs: number): void {
     const elapsed = Math.min((nowMs - lastFrameMs) / 1000, MAX_FRAME_SECONDS);
     lastFrameMs = nowMs;
     world.clock.update(elapsed);
     if (running) {
-      requestAnimationFrame(frame);
+      frameRequest = requestAnimationFrame(frame);
+    } else {
+      frameRequest = null;
     }
   }
 
@@ -438,7 +439,7 @@ export function createEconomicObservatoryView(
     if (running) {
       world.clock.resume();
       lastFrameMs = performance.now();
-      requestAnimationFrame(frame);
+      frameRequest = requestAnimationFrame(frame);
     } else {
       world.clock.pause();
     }
@@ -453,7 +454,7 @@ export function createEconomicObservatoryView(
 
   // The panels track live state a few times per second, reading fresh model
   // snapshots each pass.
-  window.setInterval(renderAll, REFRESH_INTERVAL_MS);
+  const refreshTimer = window.setInterval(renderAll, REFRESH_INTERVAL_MS);
 
   renderAll();
   syncRunControls();
@@ -466,11 +467,42 @@ export function createEconomicObservatoryView(
         "(prefers-reduced-motion: reduce)"
       ).matches;
       if (prefersReducedMotion) {
+        setRunning(false);
         status.textContent =
           "Reduced motion is on — the city starts paused. Press Run or Step to advance it.";
-      } else {
-        setRunning(true);
+        return;
       }
+      if (firstMount) {
+        // This is the page's entry view over an undriven clock: the city
+        // starts running as it always has.
+        setRunning(true);
+        return;
+      }
+      // An in-app switch inherits the run state the shared clock carries
+      // rather than forcing a resume the user never asked for.
+      syncRunControls();
+      if (running) {
+        lastFrameMs = performance.now();
+        frameRequest = requestAnimationFrame(frame);
+      }
+    },
+    destroy() {
+      running = false;
+      // Cancel any scheduled frame first: it would otherwise feed one more
+      // update into a clock this view has already unsubscribed from.
+      if (frameRequest !== null) {
+        cancelAnimationFrame(frameRequest);
+        frameRequest = null;
+      }
+      unsubscribeTick();
+      window.clearInterval(refreshTimer);
+      root.remove();
+      // Hand scrolling back to the page shell: the stylesheet default serves
+      // the fullscreen layout of the other views.
+      document.documentElement.style.overflowY = "";
+      document.body.style.overflowY = "";
+      document.documentElement.style.overflowX = "";
+      document.body.style.overflowX = "";
     },
   };
 }

@@ -21,7 +21,7 @@ import {
   DEFAULT_SCALE_POPULATION,
   DEFAULT_SCALE_SEED,
 } from "../../sim/population.js";
-import { clear, load, save, type URLState } from "../../persist/index.js";
+import { clear, load, parseURL, save } from "../../persist/index.js";
 import {
   BUILDING_MARKER_RADIUS,
   CITIZEN_MARKER_RADIUS,
@@ -84,13 +84,15 @@ export interface LiveCityViewOptions {
   readonly seed: number;
   /** Resident count of the world; part of every shareable link. */
   readonly population: number;
-  /** Parsed URL parameters restoring speed, pause, and camera pose. */
-  readonly urlState: URLState;
+  /** True when this is the page's first mount; a remount inherits live state. */
+  readonly firstMount: boolean;
 }
 
 /** A mounted Live City view; start() begins the render loop. */
 export interface LiveCityView {
   start(): void;
+  /** Stops the frame loop, releases every subscription and timer, and removes all view DOM. */
+  destroy(): void;
 }
 
 /**
@@ -101,14 +103,27 @@ export interface LiveCityView {
  * call start() to run the animation loop.
  */
 export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
-  const { world, seed, population, urlState } = options;
+  const { world, seed, population, firstMount } = options;
+  // Read the address bar as it stands at mount time: it stays a faithful
+  // share of the session (about one sync per second), so a remount restores
+  // the speed and camera pose the user left behind, not the ones from page
+  // load.
+  const urlState = parseURL(window.location.search);
   const scaleWorld = world.scaleWorld;
+
+  // Every node this view appends to the page is tracked so destroy() can
+  // take all of them back down: switching views must leave no DOM behind.
+  const attachedNodes: HTMLElement[] = [];
+  function attach(node: HTMLElement): void {
+    document.body.appendChild(node);
+    attachedNodes.push(node);
+  }
 
   // --- Renderer ----------------------------------------------------------------
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-  document.body.appendChild(renderer.domElement);
+  attach(renderer.domElement);
 
   const groundExtent =
     Math.max(scaleWorld.city.map.width, scaleWorld.city.map.depth) +
@@ -150,7 +165,7 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
       "pointer-events:none",
       "white-space:pre",
     ].join(";");
-    document.body.appendChild(perfOverlay);
+    attach(perfOverlay);
   }
   let lastOverlayUpdateMs = 0;
 
@@ -190,7 +205,9 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
 
   // One registered handler drives the whole simulation per tick: citizens
   // step, traffic reads the current hour, vehicles and transit advance.
-  world.clock.onTick((tick) => {
+  // Exactly one such handler may exist over the clock at a time; destroy()
+  // unsubscribes it before any other view mounts its own.
+  const unsubscribeTick = world.clock.onTick((tick) => {
     world.stepTick(tick, dayNight.hour, rig.camera.position);
   });
 
@@ -200,7 +217,7 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
   // advance() resumes the clock as needed, so the view never calls resume
   // directly.
   const controls = new SimulationControls(world.clock, dayNight);
-  document.body.appendChild(createControlsPanel(controls));
+  attach(createControlsPanel(controls));
 
   // A shared link reproduces the session: speed and pause gate the clock and
   // day/night system, and the camera pose is placed before the first frame.
@@ -211,7 +228,15 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
   ) {
     controls.setSpeed(urlState.speed);
   }
-  if (urlState.paused === true) {
+  if (firstMount) {
+    // A direct load honors the shared link's pause flag.
+    if (urlState.paused === true) {
+      controls.pause();
+    }
+  } else if (!world.clock.isRunning()) {
+    // An in-app switch inherits whatever pause state the shared clock
+    // carries: returning to Live City must not silently restart a city the
+    // user paused in another view.
     controls.pause();
   }
   if (urlState.cameraPosition !== null) {
@@ -268,7 +293,7 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
 
   let lastUrlSyncMs = 0;
 
-  document.body.appendChild(
+  attach(
     createPersistencePanel(
       {
         save(): PanelOutcome {
@@ -357,10 +382,16 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
     }),
   });
   const selectionHighlight = new SelectionHighlight(objects.scene);
+  // The inspection panel attaches itself to its parent at construction; a
+  // tracked host lets destroy() remove it with the rest of the view's DOM
+  // instead of leaking a fixed-position aside onto the body.
+  const inspectionHost = document.createElement("div");
+  attach(inspectionHost);
   const selectionPanel = new InspectionPanel({
     onClose: () => {
       selectionController.clear();
     },
+    parent: inspectionHost,
   });
   const selectionController = new SelectionController({
     domElement: renderer.domElement,
@@ -418,7 +449,8 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
     );
   }
 
-  window.setInterval(() => {
+  // The selection panels track live state a few times per second while open.
+  const inspectionTimer = window.setInterval(() => {
     if (selectionController.selection !== null) {
       applyInspection();
     }
@@ -577,18 +609,17 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
   let overlayStateDirty = true;
   let lastOverlayRefreshMs = 0;
 
-  document.body.appendChild(
-    createOverlayPanel(overlayManager, () => applySimulationOverlays())
-  );
+  attach(createOverlayPanel(overlayManager, () => applySimulationOverlays()));
 
-  // Handle window resize.
-  window.addEventListener("resize", () => {
+  // Handle window resize; destroy() removes this exact handler again.
+  function handleResize(): void {
     const width = window.innerWidth;
     const height = window.innerHeight;
     renderer.setSize(width, height);
     rig.resize(width, height);
     atmosphere.resize();
-  });
+  }
+  window.addEventListener("resize", handleResize);
 
   // Collapses bursts of simulation ticks into one render pass: when catch-up
   // ticks pile up between frames, only the final state is synced and drawn —
@@ -627,11 +658,18 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
     }
   }
 
-  // Animation loop: update simulation and render.
+  // Animation loop: update simulation and render. The loop runs only while
+  // the view is mounted; destroy() stops it before the next view mounts, so
+  // exactly one frame loop ever steps the shared clock.
   let lastTime = performance.now();
+  let frameRequest: number | null = null;
+  let animating = false;
 
   function animate(): void {
-    requestAnimationFrame(animate);
+    if (!animating) {
+      return;
+    }
+    frameRequest = requestAnimationFrame(animate);
 
     const currentTime = performance.now();
     const rawElapsed = (currentTime - lastTime) / 1000; // Convert to seconds.
@@ -757,7 +795,24 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
 
   return {
     start() {
+      animating = true;
       animate();
+    },
+    destroy() {
+      animating = false;
+      if (frameRequest !== null) {
+        cancelAnimationFrame(frameRequest);
+        frameRequest = null;
+      }
+      unsubscribeTick();
+      window.clearInterval(inspectionTimer);
+      window.removeEventListener("resize", handleResize);
+      overlayManager.dispose();
+      rig.dispose();
+      renderer.dispose();
+      for (const node of attachedNodes) {
+        node.remove();
+      }
     },
   };
 }

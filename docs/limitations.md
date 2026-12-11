@@ -36,16 +36,21 @@ but the live-world tick does not advance them each frame. Seeing them act
 together means driving their assemblies directly (as the tests do) or extending
 the tick sequence.
 
-## Entry points not yet wired
+## View switching: what carries across, and what pauses
 
-`src/main.ts` mounts Live City plus `?view=observatory`, `?view=economic`, and
-`?view=scenarios`. The Transportation Center, Municipal Services, Buildings and
-Districts, City Chronicle, and Simulation Laboratory panels exist as modules
-over the shared world but have no entry point yet; full view navigation with
-state hand-off is being delivered separately (see the M5.14 card and the note in
-`src/main.ts`). Observer-panel behaviour described in
-[architecture.md](architecture.md) is real but reached by mounting those
-modules, not by URL alone.
+Every view is reachable through the persistent switcher or its `?view=` id
+(`live`, `observatory`, `economic`, `scenarios`, `buildings-districts`,
+`municipal-services`, `transportation`, `city-chronicle`,
+`simulation-laboratory`); an unknown id opens Live City. Switching never
+reloads the page: one shared world instance survives every switch, simulation
+state is preserved, exactly one view runs at a time, and pause/run state
+carries across switches through the shared clock — so no snapshot hand-off is
+needed. Two honest caveats: passive observer panels never step the clock, so
+while one is mounted the city waits in place until a driving view (Live City,
+an observatory, a scenario run, or a laboratory experiment) is mounted again;
+and speed and camera pose travel on the address bar that Live City syncs about
+once per second, so they restore as of the last sync rather than the exact
+switch instant.
 
 ## Performance claims and what could not be verified
 
@@ -94,9 +99,6 @@ Intent lines only; durable project-level intent lives in
 - Extend the live-world tick (or a scenario harness over it) so the economy,
   municipal budget/disruption, and waste chain act continuously in the shipped
   experience, not only in test assemblies.
-- Wire the remaining observer panels (transportation, municipal services,
-  buildings/districts, chronicle, laboratory) into app navigation with world-
-  state hand-off.
 - Grow the model only where the exclusions above hurt observability: grid-aware
   utilities, tax levers, or transit scheduling would each be new mechanics
   earning their own milestone, not fixes.
