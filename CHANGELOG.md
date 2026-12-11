@@ -10,6 +10,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- A Municipal Services view shows how the city is serviced: every waste
+  storage and public bin with what it holds, what overflowed, and where the
+  collection shuttle is; electricity and water supply lines with availability,
+  unmet demand, and outage history; per-district environmental cleanliness;
+  and derived service coverage showing which districts' buildings both power
+  and waste services reach.
+
+- A Transportation Center view shows how the city moves: the navigation
+  graph's nodes, edges, and drivable road segments; citywide traffic and
+  congestion with the worst-hit segments highlighted; every delivery and
+  waste shuttle's live route from its current position to its destination;
+  and public transit — stops, the bus route between them, buses with riders
+  aboard, and citizens' trips in progress.
+
 - Opening `?view=economic` brings up the Economic Observatory over the same
   running city: four live panels — resource circulation (district waste loads,
   cleanliness, and electricity/water supply), employment (who works where, by
@@ -17,7 +31,6 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (staffing and recent visitor traffic for every workplace), and supply chains
   (production, storage, and retail nodes plus the active delivery and waste
   shuttles). A link back preserves the running city.
-
 - The Buildings and Districts view reads the whole city one section at a
   time: pick a building to inspect its kind, district, capacity, who is at
   its door, and what its storage holds; scan every district's day-partitioned
