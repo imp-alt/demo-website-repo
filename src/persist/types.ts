@@ -36,6 +36,7 @@ export interface PersistedState {
 /** URL-encoded state for shareable configuration/navigation. */
 export interface URLState {
   readonly seed: number | null;
+  readonly population: number | null;
   readonly cameraPosition: Position | null;
   readonly cameraTarget: Position | null;
   readonly speed: number | null;

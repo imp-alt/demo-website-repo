@@ -26,6 +26,16 @@ import {
   SimulationControls,
   createControlsPanel,
 } from "./ui/controls/index.js";
+import {
+  applyParams,
+  buildWorldSnapshot,
+  clearWorldParams,
+  createPersistencePanel,
+  MAX_POPULATION,
+  MIN_POPULATION,
+  type PanelOutcome,
+} from "./ui/persistence/index.js";
+import { clear, load, parseURL, save } from "./persist/index.js";
 import { FrameBudget, type AdaptiveLevel } from "./render/perf/frame-budget.js";
 import type { Position } from "./core/types/index.js";
 import {
@@ -38,24 +48,21 @@ import {
 // The world comes from URL parameters so observers can reproduce a city or
 // probe smaller populations; defaults land on the scale target of 1,000
 // inhabitants across roughly two hundred generated buildings.
-const params = new URLSearchParams(window.location.search);
+const urlState = parseURL(window.location.search);
 
-function readIntParam(name: string): number | null {
-  const raw = params.get(name);
-  if (raw === null) return null;
-  const value = Number.parseInt(raw, 10);
-  return Number.isInteger(value) ? value : null;
-}
-
-const seedParam = readIntParam("seed");
 const WORLD_SEED =
-  seedParam !== null && seedParam > 0 ? seedParam : DEFAULT_SCALE_SEED;
-const populationParam = readIntParam("population");
+  urlState.seed !== null && urlState.seed > 0
+    ? urlState.seed
+    : DEFAULT_SCALE_SEED;
 const POPULATION =
-  populationParam !== null && populationParam >= 1 && populationParam <= 4000
-    ? populationParam
+  urlState.population !== null &&
+  urlState.population >= MIN_POPULATION &&
+  urlState.population <= MAX_POPULATION
+    ? urlState.population
     : DEFAULT_SCALE_POPULATION;
-const SHOW_PERF_OVERLAY = params.has("perf");
+const SHOW_PERF_OVERLAY = new URLSearchParams(window.location.search).has(
+  "perf"
+);
 
 // --- Simulation ------------------------------------------------------------
 // One seeded city: generated layout, navigation graph, building entities and
@@ -338,6 +345,144 @@ const dayNight = new DayNightSystem({ secondsPerDay: 120, startHour: 14 });
 const controls = new SimulationControls(clock, dayNight);
 document.body.appendChild(createControlsPanel(controls));
 
+// A shared link reproduces the session: speed and pause gate the clock and
+// day/night system, and the camera pose is placed before the first frame.
+if (
+  urlState.speed !== null &&
+  Number.isFinite(urlState.speed) &&
+  urlState.speed > 0
+) {
+  controls.setSpeed(urlState.speed);
+}
+if (urlState.paused === true) {
+  controls.pause();
+}
+if (urlState.cameraPosition !== null) {
+  rig.camera.position.set(
+    urlState.cameraPosition.x,
+    urlState.cameraPosition.y,
+    urlState.cameraPosition.z
+  );
+}
+if (urlState.cameraTarget !== null) {
+  rig.setFocus(urlState.cameraTarget);
+}
+
+// --- Persistence ---------------------------------------------------------------
+// Save/load/reset route through src/persist over the live world. World
+// switching regenerates deterministically from URL parameters and reloads,
+// so a loaded world always matches its link exactly.
+function goTo(search: string): void {
+  window.location.assign(
+    `${window.location.pathname}${search === "" ? "" : `?${search}`}`
+  );
+}
+
+function navigateWith(patch: Readonly<Record<string, string | null>>): void {
+  goTo(applyParams(window.location.search, patch));
+}
+
+function rounded(value: number): number {
+  return Number(value.toFixed(2));
+}
+
+// Keeps the address bar a faithful share of what is on screen: seed,
+// population, speed, pause, and camera pose. Params this subsystem does not
+// own (e.g. ?perf) survive every rewrite.
+function syncAddressBar(): void {
+  const position = rig.camera.position;
+  const target = rig.getFocus();
+  const search = applyParams(window.location.search, {
+    seed: String(WORLD_SEED),
+    population: String(scaleWorld.citizens.length),
+    speed: String(controls.currentSpeed),
+    paused: controls.isPaused ? "1" : "0",
+    cx: String(rounded(position.x)),
+    cy: String(rounded(position.y)),
+    cz: String(rounded(position.z)),
+    tx: String(rounded(target.x)),
+    ty: String(rounded(target.y)),
+    tz: String(rounded(target.z)),
+  });
+  if (search !== window.location.search.slice(1)) {
+    history.replaceState(null, "", `${window.location.pathname}?${search}`);
+  }
+}
+
+const URL_SYNC_INTERVAL_MS = 1000;
+let lastUrlSyncMs = 0;
+
+document.body.appendChild(
+  createPersistencePanel(
+    {
+      save(): PanelOutcome {
+        const snapshot = buildWorldSnapshot({
+          seed: WORLD_SEED,
+          cameraPosition: rig.camera.position,
+          cameraTarget: rig.getFocus(),
+          config: {
+            seed: WORLD_SEED,
+            speed: controls.currentSpeed,
+            paused: controls.isPaused,
+          },
+          buildings: scaleWorld.buildings,
+          citizens: scaleWorld.citizens,
+          navGraph: scaleWorld.navGraph,
+        });
+        return save(snapshot)
+          ? { ok: true, message: "World saved." }
+          : {
+              ok: false,
+              message: "Saving failed: browser storage is unavailable.",
+            };
+      },
+      load(): PanelOutcome {
+        const snapshot = load();
+        if (snapshot === null) {
+          return {
+            ok: false,
+            message: "No saved world yet \u2014 press Save first.",
+          };
+        }
+        const camera = snapshot.camera;
+        navigateWith({
+          seed: String(snapshot.seed),
+          population: String(snapshot.citizens.length),
+          speed: String(snapshot.config.speed),
+          paused: snapshot.config.paused ? "1" : "0",
+          cx: String(rounded(camera.position.x)),
+          cy: String(rounded(camera.position.y)),
+          cz: String(rounded(camera.position.z)),
+          tx: String(rounded(camera.target.x)),
+          ty: String(rounded(camera.target.y)),
+          tz: String(rounded(camera.target.z)),
+        });
+        return { ok: true, message: "Restoring the saved world\u2026" };
+      },
+      reset(): PanelOutcome {
+        clear();
+        goTo(
+          applyParams(clearWorldParams(window.location.search), {
+            seed: String(DEFAULT_SCALE_SEED),
+            population: String(DEFAULT_SCALE_POPULATION),
+          })
+        );
+        return { ok: true, message: "Reset to the default city." };
+      },
+      regenerate(seed: number, population: number): PanelOutcome {
+        navigateWith({
+          seed: String(seed),
+          population: String(population),
+        });
+        return { ok: true, message: "Generating the new world\u2026" };
+      },
+    },
+    { seed: WORLD_SEED, population: POPULATION }
+  )
+);
+controls.onChange(syncAddressBar);
+syncAddressBar();
+
 // Handle window resize.
 window.addEventListener("resize", () => {
   const width = window.innerWidth;
@@ -441,6 +586,12 @@ function animate(): void {
   // Feed the observed frame pacing back into the governor and refresh the
   // opt-in readout twice a second.
   frameBudget.recordFrame(Math.max(rawElapsed, 1e-6) * 1000);
+  // Refresh the shareable address bar about once a second so the link
+  // tracks the view without rewriting history every frame.
+  if (currentTime - lastUrlSyncMs >= URL_SYNC_INTERVAL_MS) {
+    lastUrlSyncMs = currentTime;
+    syncAddressBar();
+  }
   if (perfOverlay !== null && currentTime - lastOverlayUpdateMs >= 500) {
     lastOverlayUpdateMs = currentTime;
     const fps = frameBudget.fps;
