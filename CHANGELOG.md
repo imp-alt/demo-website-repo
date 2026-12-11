@@ -474,6 +474,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   vents, and chimneys — are solidly attached to the building volume at
   every seed variation, so buildings read as single cohesive structures.
 
+- Citizens complete their trips: previously some walkers could slide off in
+  a stale direction and wander beyond the edge of the generated city without
+  ever arriving or giving up. Every traveler now stays on the map and either
+  reaches its destination or ends the trip through bounded recovery.
+
+- The leftover "Hello, world!" starter heading no longer renders over the
+  3D city; the live scene and every view open clean, with no development
+  placeholder text across the sky.
+
 ## [0.1.0]
 
 ### Added
