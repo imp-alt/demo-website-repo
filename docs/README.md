@@ -7,3 +7,4 @@
 | [persistence-format.md](persistence-format.md)                       | Persistence format, versioning, localStorage, and URL state                                              |
 | [renderer-contract.md](renderer-contract.md)                         | Sim→render data flow, update frequency, and consistency guarantees                                       |
 | [audits/m4-8-scale-measurement.md](audits/m4-8-scale-measurement.md) | Dated record of M4.8 scale measurements (tick cost at 500/1,000 citizens; FPS not measurable headlessly) |
+| [audits/m6-1-atmosphere-perf.md](audits/m6-1-atmosphere-perf.md)     | Dated record of M6.1 atmosphere perf cost (CPU-side math, software-GL smoke, GPU-FPS caveat)             |

@@ -191,8 +191,10 @@ export class DayNightSystem {
   /**
    * Write the current state onto the scene: background colour, the light
    * bundle intensities/colours/position, and window/lamp emissives.
+   * Returns the state written, so consumers that must stay in sync with
+   * the sky (fog colour) read the same instant rather than recomputing one.
    */
-  apply(scene: THREE.Scene, lights: SceneLights): void {
+  apply(scene: THREE.Scene, lights: SceneLights): DayNightState {
     const state = this.getState();
 
     if (scene.background instanceof THREE.Color) {
@@ -211,5 +213,7 @@ export class DayNightSystem {
 
     windowMaterial.emissiveIntensity = state.windowEmissive;
     lampMaterial.emissiveIntensity = state.lampEmissive;
+
+    return state;
   }
 }

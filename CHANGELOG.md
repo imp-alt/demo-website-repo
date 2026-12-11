@@ -10,6 +10,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The Live City view carries atmospheric depth: haze that follows the sky from
+  warm afternoon light through dusk into a deep-blue night, ambient occlusion
+  settling buildings onto the ground, and gentle post-processing that keeps
+  the miniature-diorama look. On slower machines the effects step down with
+  the adaptive detail level instead of costing frames.
+
 - A demonstration mode at `?view=scenarios` lets anyone discover the living
   city in minutes: eight scenario cards — A Day in the Life, Rush Hour, Lunch
   Break, Supply Shortage, Garbage Crisis, Economic Circulation, Nightfall, and
