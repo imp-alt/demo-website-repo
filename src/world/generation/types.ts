@@ -85,6 +85,9 @@ export interface BuildingPlacement {
   readonly type: string;
   /** Ground position of the building footprint. */
   readonly position: Position;
+  /** Facade direction: Y rotation in radians, one of four quarter turns,
+   * chosen from the block edge the building lines against. */
+  readonly orientation: number;
   /** The district whose block contains this placement. */
   readonly districtId: string;
 }

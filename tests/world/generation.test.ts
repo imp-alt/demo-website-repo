@@ -5,6 +5,15 @@ import {
   generateCity,
   toNavGraph,
 } from "../../src/world/generation/generate.js";
+import {
+  allowsPlacement,
+  buildingFootprint,
+  footprintsOverlap,
+  footprintBox,
+  institutionLimit,
+  MIN_INSTITUTION_SEPARATION,
+  type PlacementRecord,
+} from "../../src/world/generation/placement.js";
 
 const definition = defaultCity as unknown as WorldDefinition;
 
@@ -102,5 +111,154 @@ describe("generateCity", () => {
         grid: { ...definition.grid, roadWidth: definition.grid.blockSize },
       })
     ).toThrow(/roadWidth/);
+  });
+
+  it("never overlaps two building footprints, across seeds", () => {
+    for (let seed = 1; seed <= 24; seed++) {
+      const city = generateCity(seed, definition);
+      expect(
+        city.buildings.length,
+        `seed ${seed} placed nothing`
+      ).toBeGreaterThan(0);
+      const boxes = city.buildings.map((building) =>
+        footprintBox(building.position, building.type, building.orientation)
+      );
+      for (let i = 0; i < boxes.length; i++) {
+        for (let j = i + 1; j < boxes.length; j++) {
+          expect(
+            footprintsOverlap(boxes[i], boxes[j], 0),
+            `seed ${seed}: buildings ${city.buildings[i].id} and ${city.buildings[j].id} overlap`
+          ).toBe(false);
+        }
+      }
+    }
+  });
+
+  it("keeps every footprint inside its block bounds", () => {
+    for (let seed = 1; seed <= 8; seed++) {
+      const city = generateCity(seed, definition);
+      for (const building of city.buildings) {
+        const blockId = building.id
+          .replace(/^building-/, "")
+          .replace(/-\d+$/, "");
+        const block = city.blocks.find(
+          (candidate) => `${candidate.row}-${candidate.column}` === blockId
+        );
+        expect(block, `${building.id} has no block`).toBeDefined();
+        if (block === undefined) continue;
+        const box = footprintBox(
+          building.position,
+          building.type,
+          building.orientation
+        );
+        expect(box.minX).toBeGreaterThanOrEqual(block.minX);
+        expect(box.maxX).toBeLessThanOrEqual(block.maxX);
+        expect(box.minZ).toBeGreaterThanOrEqual(block.minZ);
+        expect(box.maxZ).toBeLessThanOrEqual(block.maxZ);
+      }
+    }
+  });
+
+  it("faces every building along a cardinal option, varied across a district", () => {
+    const quarterTurn = Math.PI / 2;
+    let diverseDistrictsSeen = 0;
+    for (let seed = 1; seed <= 24; seed++) {
+      const city = generateCity(seed, definition);
+      for (const building of city.buildings) {
+        // Orientation is one of the four facade-facing quarter turns.
+        const turns = building.orientation / quarterTurn;
+        expect(Math.abs(turns - Math.round(turns))).toBeLessThan(1e-9);
+      }
+      const byDistrict = new Map<string, number[]>();
+      for (const building of city.buildings) {
+        const orientations = byDistrict.get(building.districtId) ?? [];
+        orientations.push(building.orientation);
+        byDistrict.set(building.districtId, orientations);
+      }
+      for (const orientations of byDistrict.values()) {
+        if (orientations.length < 4) continue;
+        expect(
+          new Set(orientations).size,
+          `seed ${seed} placed ${orientations.length} buildings facing one way`
+        ).toBeGreaterThanOrEqual(2);
+        diverseDistrictsSeen++;
+      }
+    }
+    expect(diverseDistrictsSeen).toBeGreaterThan(0);
+  });
+
+  it("places at most one medical facility per generated city", () => {
+    const limit = institutionLimit("medical") ?? 1;
+    expect(limit).toBe(1);
+    const seenPositions = new Set<string>();
+    for (let seed = 1; seed <= 24; seed++) {
+      const city = generateCity(seed, definition);
+      const medical = city.buildings.filter(
+        (building) => building.type === "medical"
+      );
+      expect(
+        medical.length,
+        `seed ${seed} duplicated medical`
+      ).toBeLessThanOrEqual(limit);
+      // No two placements ever share the same position, whatever their kind.
+      for (const building of city.buildings) {
+        const key = `${building.position.x}:${building.position.z}`;
+        expect(
+          seenPositions.has(key),
+          `seed ${seed}: ${building.id} stacks on another placement`
+        ).toBe(false);
+        seenPositions.add(key);
+      }
+      // Any extra copies of a capped kind, should a future definition allow
+      // them, still respect the different-block and minimum-separation rule.
+      for (const copy of medical) {
+        const others = city.buildings.filter(
+          (building) => building.type === copy.type && building.id !== copy.id
+        );
+        for (const other of others) {
+          const blockOf = (id: string) => id.replace(/-\d+$/, "");
+          expect(blockOf(other.id)).not.toBe(blockOf(copy.id));
+          expect(
+            Math.hypot(
+              other.position.x - copy.position.x,
+              other.position.z - copy.position.z
+            )
+          ).toBeGreaterThanOrEqual(MIN_INSTITUTION_SEPARATION);
+        }
+      }
+    }
+  });
+
+  it("applies institution uniqueness to candidates before placement", () => {
+    const first: PlacementRecord = {
+      type: "medical",
+      x: 0,
+      z: 0,
+      blockRow: 0,
+      blockColumn: 0,
+    };
+    const placed = [first];
+    // Ordinary kinds carry no uniqueness constraint.
+    expect(
+      allowsPlacement(
+        { type: "house", x: 0, z: 0, blockRow: 0, blockColumn: 0 },
+        placed
+      )
+    ).toBe(true);
+    // The medical cap admits exactly one copy per city.
+    expect(
+      allowsPlacement(
+        { type: "medical", x: 120, z: 0, blockRow: 2, blockColumn: 2 },
+        placed
+      )
+    ).toBe(false);
+    expect(allowsPlacement(first, [])).toBe(true);
+  });
+
+  it("grows footprints conservatively for unknown kinds", () => {
+    const known = buildingFootprint("house");
+    const unknown = buildingFootprint("plaza-something-new");
+    expect(unknown.width).toBeGreaterThanOrEqual(known.width);
+    expect(unknown.depth).toBeGreaterThanOrEqual(known.depth);
   });
 });

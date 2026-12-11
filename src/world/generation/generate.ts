@@ -3,6 +3,16 @@ import { buildGraph, createBuildingEntryPoint } from "../../nav/builder.js";
 import { isDistrictKind } from "../districts/profiles.js";
 import { assignBlocksToDistricts } from "../districts/partition.js";
 import { createRng, type Rng } from "./rng.js";
+import {
+  allowsPlacement,
+  buildingFootprint,
+  candidatePosition,
+  footprintsOverlap,
+  footprintBox,
+  orientationForEdge,
+  type GroundBox,
+  type PlacementRecord,
+} from "./placement.js";
 import type {
   BuildingPlacement,
   GeneratedBlock,
@@ -18,11 +28,13 @@ import type {
  */
 const DOOR_OFFSET = 5;
 
-/** Keep-out margin inside a block edge so footprints clear the verge. */
-const EDGE_MARGIN = 3;
-
 /** Fallback set-back applied between a road corridor and a block interior. */
 const BLOCK_INSET = 2;
+
+/** Bounded attempts to find a free spot before a slot is skipped. Skipping —
+ * never overlapping — keeps houses plentiful where space runs out, which is
+ * what `assembleCity` requires: it throws when a city has no housing. */
+const PLACEMENT_ATTEMPTS = 8;
 
 /** Generates a city layout from a seed and a world definition. Throws on an
  * invalid seed or definition without producing any output. Pure: the same
@@ -137,6 +149,10 @@ export function generateCity(
   }
 
   const buildings: BuildingPlacement[] = [];
+  // City-wide state for collision and institution uniqueness: every accepted
+  // footprint box and placement record, compared against for each new slot.
+  const placedBoxes: GroundBox[] = [];
+  const placedRecords: PlacementRecord[] = [];
   for (const block of blocks) {
     const district = definition.districts.find(
       (candidate) => candidate.id === block.districtId
@@ -148,31 +164,41 @@ export function generateCity(
       // One of four block edges, so buildings line the streets instead of
       // scattering through the block interior.
       const edge = rand.nextInt(0, 4);
-      const alongX = edge < 2;
-      const low = edge % 2 === 0;
-      const position = alongX
-        ? {
-            x: rand.nextFloat(
-              block.minX + EDGE_MARGIN,
-              block.maxX - EDGE_MARGIN
-            ),
-            y: 0,
-            z: low ? block.minZ : block.maxZ,
-          }
-        : {
-            x: low ? block.minX : block.maxX,
-            y: 0,
-            z: rand.nextFloat(
-              block.minZ + EDGE_MARGIN,
-              block.maxZ - EDGE_MARGIN
-            ),
-          };
-      buildings.push({
-        id: `building-${block.row}-${block.column}-${slot}`,
-        type,
-        position,
-        districtId: block.districtId,
-      });
+      const orientation = orientationForEdge(edge);
+      const footprint = buildingFootprint(type);
+      for (let attempt = 0; attempt < PLACEMENT_ATTEMPTS; attempt++) {
+        const spot = candidatePosition(
+          block,
+          edge,
+          footprint,
+          orientation,
+          rand
+        );
+        const box = footprintBox(spot, type, orientation);
+        if (placedBoxes.some((taken) => footprintsOverlap(box, taken))) {
+          continue;
+        }
+        const record: PlacementRecord = {
+          type,
+          x: spot.x,
+          z: spot.z,
+          blockRow: block.row,
+          blockColumn: block.column,
+        };
+        // An institution refused by its uniqueness rule fails identically on
+        // every attempt, so stop drawing rather than waste the slot budget.
+        if (!allowsPlacement(record, placedRecords)) break;
+        placedBoxes.push(box);
+        placedRecords.push(record);
+        buildings.push({
+          id: `building-${block.row}-${block.column}-${slot}`,
+          type,
+          position: { x: spot.x, y: 0, z: spot.z },
+          orientation,
+          districtId: block.districtId,
+        });
+        break;
+      }
     }
   }
 
