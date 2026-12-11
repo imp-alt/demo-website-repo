@@ -178,6 +178,11 @@ export class DayNightSystem {
     if (this.timeOfDay < 0) this.timeOfDay += 24;
   }
 
+  /** Jump the clock to a specific hour of day, wrapped into [0, 24). */
+  setHour(hour: number): void {
+    this.timeOfDay = ((hour % 24) + 24) % 24;
+  }
+
   /** The lighting state for the current hour. */
   getState(): DayNightState {
     return computeDayNightState(this.timeOfDay);
