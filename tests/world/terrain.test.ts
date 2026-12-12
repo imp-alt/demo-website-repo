@@ -24,7 +24,7 @@ const SEEDS = [1, 2, 3, 7, 13, 42, 99, 123, 1000, 2024, 31337, 987654321];
 /**
  * Minimum map share each biome must hold in every generated world. Hills,
  * woods, and plains are rank-forced well above these floors; water comes
- * from the guaranteed edge-to-edge river.
+ * from the guaranteed edge-to-edge river and the inland lakes.
  */
 const MIN_SHARE: Record<Biome, number> = {
   plains: 0.25,
@@ -155,23 +155,35 @@ describe("generateTerrain biome coverage", () => {
   });
 });
 
-describe("river connectivity", () => {
-  it("carves one continuous edge-to-edge river with no dead ends", () => {
+describe("river and lake connectivity", () => {
+  it("carves one continuous edge-to-edge river beside distinct inland lakes", () => {
     for (const seed of SEEDS) {
       const data = generateTerrain(seed, EXTENT);
       const components = waterComponents(data);
-      // One connected water body per world: no isolated puddles and no
-      // branch ending inland.
-      expect(components.length, `seed ${seed} water components`).toBe(1);
-      const river = components[0];
-
-      // The river spans the map: it touches at least two distinct edges and
-      // covers at least the shorter map dimension in cells.
-      const sides = new Set<Edge>();
-      for (const [row, col] of river) {
-        for (const side of sidesOf(row, col, data)) sides.add(side);
+      // One water body spans the map — the river — and every other body is
+      // an inland lake, never merged with the river or with another lake.
+      const rivers = components.filter((component) => {
+        const sides = new Set<Edge>();
+        for (const [row, col] of component) {
+          for (const side of sidesOf(row, col, data)) sides.add(side);
+        }
+        return sides.size >= 2;
+      });
+      expect(rivers.length, `seed ${seed} edge-spanning bodies`).toBe(1);
+      const river = rivers[0];
+      const lakes = components.filter((component) => component !== river);
+      expect(lakes.length, `seed ${seed} lakes`).toBeGreaterThanOrEqual(2);
+      for (const lake of lakes) {
+        for (const [row, col] of lake) {
+          expect(
+            sidesOf(row, col, data).size,
+            `seed ${seed} lake cell ${row},${col} touches an edge`
+          ).toBe(0);
+        }
       }
-      expect(sides.size, `seed ${seed} river edges`).toBeGreaterThanOrEqual(2);
+
+      // The river spans the map: it covers at least the shorter map
+      // dimension in cells.
       expect(river.length, `seed ${seed} river length`).toBeGreaterThanOrEqual(
         Math.min(data.columns, data.rows)
       );
@@ -199,6 +211,49 @@ describe("river connectivity", () => {
           `seed ${seed} cell ${row},${col}`
         ).toBeGreaterThanOrEqual(1);
       }
+    }
+  });
+});
+
+describe("dramatic geography", () => {
+  it("spans at least forty metres of relief from datum to peak", () => {
+    for (const seed of SEEDS) {
+      const data = generateTerrain(seed, EXTENT);
+      let lowest = Number.POSITIVE_INFINITY;
+      let highest = Number.NEGATIVE_INFINITY;
+      for (const row of data.heights) {
+        for (const height of row) {
+          if (height < lowest) lowest = height;
+          if (height > highest) highest = height;
+        }
+      }
+      expect(highest - lowest, `seed ${seed} relief`).toBeGreaterThanOrEqual(
+        40
+      );
+    }
+  });
+
+  it("cuts the river into a band at least three cells wide", () => {
+    for (const seed of SEEDS) {
+      const data = generateTerrain(seed, EXTENT);
+      // A three-cell-wide band holds cells whose entire 3x3 neighbourhood
+      // is water; a one-cell ribbon holds none.
+      let patches = 0;
+      for (let r = 1; r < data.rows - 1; r++) {
+        for (let c = 1; c < data.columns - 1; c++) {
+          let enclosed = true;
+          for (let dr = -1; dr <= 1; dr++) {
+            for (let dc = -1; dc <= 1; dc++) {
+              if (data.biomes[r + dr][c + dc] !== "water") enclosed = false;
+            }
+          }
+          if (enclosed) patches++;
+        }
+      }
+      expect(
+        patches,
+        `seed ${seed} three-cell-wide river band`
+      ).toBeGreaterThanOrEqual(30);
     }
   });
 });

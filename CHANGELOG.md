@@ -522,6 +522,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- The world is much larger and more dramatic: the map spans 1200×1200 units
+  instead of 560×560, hills rise up to 48 metres — clearly visible from the
+  orbit camera — rivers carve visibly into the terrain as bands three times
+  wider than before, and every world carries distinct lakes and ponds
+  alongside its river.
+
 - CI now runs `npm run build` before the checks, validates `dist/index.html`
   instead of the source `index.html`, and the Pages job uploads `dist/` instead
   of manually copying files.
