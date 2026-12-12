@@ -522,6 +522,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- The landscape now reads as terrain rather than a flat diorama: hills cast
+  visible shadows and steep slopes shade darker from orbit distance, rivers
+  fill their carved channels with depth-tinted water, and lakes sit as flat,
+  distinct bodies ringed by dry shore.
+
 - The world is much larger and more dramatic: the map spans 1200×1200 units
   instead of 560×560, hills rise up to 48 metres — clearly visible from the
   orbit camera — rivers carve visibly into the terrain as bands three times

@@ -28,10 +28,12 @@ export interface TerrainHandles {
 
 /**
  * Turns one {@link TerrainData} into the visible landscape: a continuous
- * biome-colored elevation mesh over the full ground extent, a single merged
- * translucent water sheet over the river cells, and deterministic instanced
- * tree and rock scatter across woods and hills. Flatland data still produces
- * a flat plains mesh and simply no water or scatter.
+ * slope-and-elevation-shaded biome mesh that casts hill shadows over the full
+ * ground extent, river ribbons following their carved channels and flat-level
+ * lakes merged into one depth-tinted translucent water sheet, and deterministic
+ * instanced tree and rock scatter grounded against the relief across woods and
+ * hills. Flatland data still produces a flat plains mesh and simply no water
+ * or scatter.
  */
 export function buildTerrain(
   scene: THREE.Scene,

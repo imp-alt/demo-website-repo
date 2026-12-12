@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { buildTerrain } from "../../src/render/terrain/index.js";
+import { classifyWaterBodies } from "../../src/render/terrain/water.js";
 import { CitizenCrowdRenderer } from "../../src/render/crowd.js";
 import { createCitizen } from "../../src/sim/citizen.js";
 import {
@@ -91,6 +92,57 @@ describe("terrain mesh", () => {
     const scatter = handles.group.getObjectByName("terrain-scatter")!;
     expect(scatter.children).toHaveLength(0);
   });
+
+  it("casts shadows so hills drop visible shade beside them", () => {
+    const data = generateTerrain(SEED, EXTENT);
+    const scene = new THREE.Scene();
+    const handles = buildTerrain(scene, data, queriesOf(data), {
+      side: EXTENT.width,
+      seed: SEED,
+    });
+
+    const mesh = handles.group.getObjectByName("terrain-mesh") as THREE.Mesh;
+    // Hills must cast through the shadow pipeline, and the terrain keeps
+    // receiving every other caster's shadow.
+    expect(mesh.castShadow).toBe(true);
+    expect(mesh.receiveShadow).toBe(true);
+
+    handles.dispose();
+  });
+
+  it("shades vertex colours by relief so slopes read from orbit", () => {
+    const distinctColours = (root: THREE.Object3D): number => {
+      const mesh = root.getObjectByName("terrain-mesh") as THREE.Mesh;
+      const colors = mesh.geometry.getAttribute("color");
+      const seen = new Set<string>();
+      for (let i = 0; i < colors.count; i++) {
+        seen.add(`${colors.getX(i)},${colors.getY(i)},${colors.getZ(i)}`);
+      }
+      return seen.size;
+    };
+
+    const hilly = new THREE.Scene();
+    const hillyData = generateTerrain(SEED, EXTENT);
+    const hillyHandles = buildTerrain(hilly, hillyData, queriesOf(hillyData), {
+      side: EXTENT.width,
+      seed: SEED,
+    });
+    // Real relief means varied slopes and elevations: the tint cannot stay
+    // one flat biome colour across the whole map.
+    expect(distinctColours(hillyHandles.group)).toBeGreaterThan(1);
+    hillyHandles.dispose();
+
+    const flat = new THREE.Scene();
+    const flatData = createFlatTerrain(EXTENT);
+    const flatHandles = buildTerrain(flat, flatData, queriesOf(flatData), {
+      side: EXTENT.width,
+      seed: 0,
+    });
+    // A flat world has no slope or elevation signal: every vertex keeps the
+    // single plains tint.
+    expect(distinctColours(flatHandles.group)).toBe(1);
+    flatHandles.dispose();
+  });
 });
 
 describe("terrain water", () => {
@@ -115,6 +167,63 @@ describe("terrain water", () => {
     expect(water!.geometry.getAttribute("position").count).toBe(
       expectedWater * 4
     );
+  });
+
+  it("separates the through-flowing river from distinct flat lakes", () => {
+    const data = generateTerrain(SEED, EXTENT);
+    const expectedWater = data.biomes
+      .flat()
+      .filter((biome) => biome === "water").length;
+
+    const bodies = classifyWaterBodies(data);
+    // Every water cell belongs to exactly one classified body.
+    expect(bodies.reduce((sum, body) => sum + body.cellCount, 0)).toBe(
+      expectedWater
+    );
+
+    // The generator carves one edge-to-edge river and inland lakes; the
+    // renderer must tell the two apart, not paint one undifferentiated sheet.
+    const rivers = bodies.filter((body) => body.kind === "river");
+    const lakes = bodies.filter((body) => body.kind === "lake");
+    expect(rivers.length).toBeGreaterThanOrEqual(1);
+    expect(lakes.length).toBeGreaterThanOrEqual(1);
+    for (const river of rivers) {
+      // Rivers follow their bed: no single flat level.
+      expect(river.level).toBeNull();
+    }
+    for (const lake of lakes) {
+      // Lakes sit at one finite, lifted surface derived from their own cells.
+      expect(lake.level).not.toBeNull();
+      expect(Number.isFinite(lake.level!)).toBe(true);
+    }
+  });
+
+  it("finds no water bodies on flatland worlds", () => {
+    expect(classifyWaterBodies(createFlatTerrain(EXTENT))).toHaveLength(0);
+  });
+
+  it("rebuilds byte-identical water geometry for the same seed", () => {
+    const snapshotOf = (): (number[] | null)[] => {
+      const data = generateTerrain(SEED, EXTENT);
+      const scene = new THREE.Scene();
+      const handles = buildTerrain(scene, data, queriesOf(data), {
+        side: EXTENT.width,
+        seed: SEED,
+      });
+      const water = handles.group.getObjectByName("terrain-water") as
+        THREE.Mesh | undefined;
+      const snapshot =
+        water === undefined
+          ? [null, null]
+          : [
+              Array.from(water.geometry.getAttribute("position").array),
+              Array.from(water.geometry.getAttribute("color").array),
+            ];
+      handles.dispose();
+      return snapshot;
+    };
+
+    expect(snapshotOf()).toEqual(snapshotOf());
   });
 });
 

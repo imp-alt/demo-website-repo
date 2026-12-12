@@ -15,6 +15,15 @@ const TREE_DENSITY = 0.3;
 /** Chance a hills cell gains a rock. */
 const ROCK_DENSITY = 0.12;
 
+/**
+ * Metres every prop base sinks below its queried ground height. The rendered
+ * mesh interpolates between lattice vertices while props sample the bilinear
+ * surface between cell centres, so an exact rest can hover a hair above the
+ * triangles on sloped ground; sinking the base hides that seam at diorama
+ * scale without visibly burying trunks or rocks.
+ */
+const PROP_SINK = 0.12;
+
 /** Labelled RNG streams so scatter layout depends on the world seed alone. */
 const TREE_STREAM = "render:terrain-scatter:trees";
 const ROCK_STREAM = "render:terrain-scatter:rocks";
@@ -213,10 +222,11 @@ function addInstancedParts(
 
   placements.forEach((placement, index) => {
     // Height comes from the same bilinear query every other elevation
-    // consumer uses, so props sit exactly on the rendered surface.
+    // consumer uses, sunk slightly so the base never hovers above the
+    // rendered triangles on sloped ground.
     position.set(
       placement.x,
-      queries.heightAt(placement.x, placement.z),
+      queries.heightAt(placement.x, placement.z) - PROP_SINK,
       placement.z
     );
     quaternion.setFromAxisAngle(axis, placement.rotationY);
