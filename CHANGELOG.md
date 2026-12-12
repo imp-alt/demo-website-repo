@@ -10,6 +10,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- City roads now read as a real network: a dense highway-and-arterial core
+  thins into residential streets outward and dirt roads at the rural edge,
+  sidewalks line the streets, every river crossing carries a bridge, and
+  generated roads follow the terrain's elevation.
+
 - Worlds can now grow terrain: a seeded world generates rolling hills,
   open plains, woods, and a river carved continuously across the map, with
   every cell reporting its elevation and whether it may be built on or

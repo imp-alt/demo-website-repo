@@ -21,12 +21,24 @@ can path into and out of structures.
 
 ## Edge Kinds
 
-| Kind       | Description                                            |
-| ---------- | ------------------------------------------------------ |
-| `road`     | Connects two road nodes (vehicles travel this)         |
-| `sidewalk` | Connects two sidewalk nodes (pedestrians travel this)  |
-| `crossing` | Connects a sidewalk node across a road (crosswalk)     |
-| `door`     | Connects a road/sidewalk node to a building entry/exit |
+| Kind       | Description                                                 |
+| ---------- | ----------------------------------------------------------- |
+| `road`     | Connects two road nodes (vehicles travel this)              |
+| `highway`  | Fastest generated class: dense central corridors            |
+| `arterial` | Medium-speed class bridging highway and street bands        |
+| `street`   | Slow local class that buildings' doors hang off             |
+| `dirt`     | Rural, slow class at the map periphery                      |
+| `bridge`   | Spans water between bank nodes; the only dry-edge exemption |
+| `sidewalk` | Connects two sidewalk nodes (pedestrians travel this)       |
+| `crossing` | Connects a sidewalk node across a road (crosswalk)          |
+| `door`     | Connects a road/sidewalk node to a building entry/exit      |
+
+Generated worlds emit the five vehicle classes (`road` plus
+`highway` / `arterial` / `street` / `dirt` / `bridge`) with hierarchy
+determined by distance from the map centre; hand-built graphs may keep using
+plain `road`. Consumers that mean "anything vehicles can drive" must test
+edges with `isRoadEdgeKind(kind)` rather than comparing against `"road"`, so
+the whole hierarchy stays drivable as generation evolves.
 
 ## Serialization
 

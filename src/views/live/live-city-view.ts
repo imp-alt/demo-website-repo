@@ -47,6 +47,7 @@ import {
   type OverlayEntity,
 } from "../../render/overlays/index.js";
 import { roadSegmentKey } from "../../sim/traffic/index.js";
+import { isRoadEdgeKind } from "../../nav/types.js";
 import { headingYaw } from "../../render/animation/index.js";
 import type { Position } from "../../core/types/index.js";
 import { buildSceneContent, VEHICLE_MESH_Y_OFFSET } from "./scene-content.js";
@@ -484,7 +485,7 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
     const entities: OverlayEntity[] = [];
     const seen = new Set<string>();
     for (const edge of scaleWorld.navGraph.edges) {
-      if (edge.kind !== "road") {
+      if (!isRoadEdgeKind(edge.kind)) {
         continue;
       }
       const segmentId = roadSegmentKey(edge.from, edge.to);
