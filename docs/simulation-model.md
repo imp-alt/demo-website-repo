@@ -119,6 +119,19 @@ Within `CitySimulation`, a citizen cycles idle → walk to destination → stay 
 the activity's duration while the stay relieves the catalog's needs → exit and
 cool down before deciding again.
 
+Landmarks are visit targets too. Monuments (four designs chosen per placement
+seed), ferris wheels, and zoos are civic facilities with visitor capacity, so
+they join the leisure, socialize, and rest candidate pools like parks — the
+catalog hosts them through the coarse "civic" category with no new activity.
+Ferris wheels and zoos additionally publish operating hours
+(`src/buildings/venue-hours.ts`): 10:00–21:00 and 8:00–18:00, windows inside
+the park districts' open bands. `CitySimulation` treats a venue outside its
+hours as closed in the same `closedBuildingIds` list district hours use, so
+citizens pick elsewhere — or stay put — until the gates reopen. Generation
+guarantees every city and town at least one monument — a village keeps its
+cottages-plus-fields contract — and the existing overlap and uniqueness
+rules place landmarks without touching other buildings.
+
 The live population additionally follows a daily-rhythm schedule
 (`src/sim/decision/schedule.ts`): the hour of day maps to a phase — sleep (small
 hours), commute and work bands, midday errands, evening leisure, homebound — and

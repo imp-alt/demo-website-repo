@@ -6,6 +6,11 @@ import {
   normalizeHour,
 } from "../../world/districts/activity.js";
 import type { DistrictKind } from "../../world/districts/types.js";
+import {
+  isVenueOpenAt,
+  venueHoursOf,
+  type VenueHours,
+} from "../../buildings/venue-hours.js";
 import { createRng, type Rng } from "../../world/generation/rng.js";
 import type { CitizenPersonality } from "../citizen-types.js";
 import {
@@ -177,6 +182,8 @@ export class CitySimulation {
     readonly id: string;
     readonly districtKind: DistrictKind;
   }[];
+  /** Venues that publish operating hours, keyed by building id. */
+  private readonly venueHoursById = new Map<string, VenueHours>();
   private readonly occupancyTracker = new OccupancyTracker();
   private readonly needConfig: NeedConfig;
   private readonly updateGate: CitizenUpdateGate | null;
@@ -219,6 +226,10 @@ export class CitySimulation {
     for (const building of assembled.buildings) {
       this.buildingById.set(building.entity.id, building.entity);
       this.districtKindById.set(building.entity.id, building.districtKind);
+      const hours = venueHoursOf(building.entity);
+      if (hours !== null) {
+        this.venueHoursById.set(building.entity.id, hours);
+      }
     }
     this.candidateViews = assembled.buildings.map((building) => ({
       id: building.entity.id,
@@ -425,7 +436,7 @@ export class CitySimulation {
       buildings: hostingBuildings,
       destinationId: destination.id,
       tracker: this.occupancyTracker,
-      isAvailable: (building) => this.isDistrictOpen(building.id),
+      isAvailable: (building) => this.isVenueOpen(building.id),
       walkSpeed: CITY_WALK_SPEED,
     });
     runner.phase = "traveling";
@@ -444,7 +455,10 @@ export class CitySimulation {
       candidates: this.candidateViews,
       seed: runner.appearanceSeed,
       decisionIndex: runner.decisionIndex,
-      closedBuildingIds: closedCandidateIds(this.districtAwareCandidates, hour),
+      closedBuildingIds: [
+        ...closedCandidateIds(this.districtAwareCandidates, hour),
+        ...this.closedVenueIds(hour),
+      ],
     };
   }
 
@@ -536,10 +550,28 @@ export class CitySimulation {
     (runner.citizen as unknown as MutableCitizenFields).currentActivity = null;
   }
 
-  /** True when the building's district is open at the current hour. */
-  private isDistrictOpen(buildingId: string): boolean {
+  /** True when the building takes visitors now: its district is open and,
+   * for venues that publish operating hours (ferris wheel, zoo), those
+   * hours cover the current hour. */
+  private isVenueOpen(buildingId: string): boolean {
     const kind = this.districtKindById.get(buildingId);
-    return kind === undefined || isOpenAt(kind, this.timeOfDay);
+    if (kind !== undefined && !isOpenAt(kind, this.timeOfDay)) {
+      return false;
+    }
+    const hours = this.venueHoursById.get(buildingId);
+    return hours === undefined || isVenueOpenAt(hours, this.timeOfDay);
+  }
+
+  /** Ids of the venues whose own operating hours exclude `hour`.
+   * Insertion order makes the list deterministic across runs. */
+  private closedVenueIds(hour: number): readonly string[] {
+    const closed: string[] = [];
+    for (const [id, hours] of this.venueHoursById) {
+      if (!isVenueOpenAt(hours, hour)) {
+        closed.push(id);
+      }
+    }
+    return closed;
   }
 
   /** Next cooldown length, drawn from the citizen's seeded stream. */

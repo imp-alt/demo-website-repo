@@ -12,6 +12,7 @@ import {
   COUNTRYSIDE_DISTRICT_ID,
   countrysideDistrict,
   districtsForSettlement,
+  SETTLEMENT_PROFILES,
 } from "../settlements/profiles.js";
 import {
   placeSettlements,
@@ -19,7 +20,7 @@ import {
   type PlacedRegion,
 } from "../settlements/placement.js";
 import type { GeneratedSettlement } from "../settlements/types.js";
-import { createRng } from "./rng.js";
+import { createRng, type Rng } from "./rng.js";
 import { generateRoadNetwork } from "./road-network.js";
 import {
   allowsPlacement,
@@ -292,6 +293,21 @@ export function generateCity(
     }
   }
 
+  // Landmark guarantee: tiers whose plan promises landmarks plant them here,
+  // after every block is placed, so district pools stay baseline and no shared
+  // RNG drift can move another settlement's layout. Deterministic; skipped
+  // when nothing fits — never overlapping.
+  if (settlementsDeclared) {
+    plantMissingLandmarks(
+      regions,
+      blocks,
+      buildings,
+      placedBoxes,
+      placedRecords,
+      rand
+    );
+  }
+
   return {
     seed,
     definitionId: definition.id,
@@ -330,6 +346,102 @@ export function generateCity(
     buildings,
     terrain,
   };
+}
+
+/**
+ * Plants the landmarks each settlement tier's `landmarkPlan` promises. Runs
+ * after every block is placed on purpose: district building pools stay at
+ * their baseline kinds, so this pass cannot shift another settlement's RNG
+ * stream or layout. Reuses the same candidate-position and overlap rules as
+ * the normal placement loop; a kind with no free slot left in its settlement
+ * is skipped deterministically rather than overlapped.
+ */
+function plantMissingLandmarks(
+  regions: readonly PlacedRegion[],
+  blocks: readonly GeneratedBlock[],
+  buildings: BuildingPlacement[],
+  placedBoxes: GroundBox[],
+  placedRecords: PlacementRecord[],
+  rand: Rng
+): void {
+  for (const region of regions) {
+    const plan = SETTLEMENT_PROFILES[region.definition.type].landmarkPlan ?? [];
+    if (plan.length === 0) {
+      continue;
+    }
+    const districtIds = new Set(
+      districtsForSettlement(region.definition).map((district) => district.id)
+    );
+    for (const type of plan) {
+      const owned = buildings.some(
+        (building) =>
+          districtIds.has(building.districtId) && building.type === type
+      );
+      if (owned) {
+        continue;
+      }
+      plantOneLandmark(
+        type,
+        region,
+        blocks,
+        buildings,
+        placedBoxes,
+        placedRecords,
+        rand
+      );
+    }
+  }
+}
+
+/** Plants one landmark kind in the first free slot it fits; false if none. */
+function plantOneLandmark(
+  type: string,
+  region: PlacedRegion,
+  blocks: readonly GeneratedBlock[],
+  buildings: BuildingPlacement[],
+  placedBoxes: GroundBox[],
+  placedRecords: PlacementRecord[],
+  rand: Rng
+): boolean {
+  const footprint = buildingFootprint(type);
+  for (const block of blocks) {
+    if (block.settlementId !== region.definition.id) {
+      continue;
+    }
+    for (let edge = 0; edge < 4; edge++) {
+      const orientation = orientationForEdge(edge);
+      for (let attempt = 0; attempt < PLACEMENT_ATTEMPTS; attempt++) {
+        const spot = candidatePosition(
+          block,
+          edge,
+          footprint,
+          orientation,
+          rand
+        );
+        const box = footprintBox(spot, type, orientation);
+        if (placedBoxes.some((taken) => footprintsOverlap(box, taken))) {
+          continue;
+        }
+        placedBoxes.push(box);
+        placedRecords.push({
+          type,
+          x: spot.x,
+          z: spot.z,
+          blockRow: block.row,
+          blockColumn: block.column,
+        });
+        buildings.push({
+          id: `landmark-${region.definition.id}-${type}`,
+          type,
+          position: { x: spot.x, y: 0, z: spot.z },
+          orientation,
+          districtId: block.districtId,
+        });
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 /**

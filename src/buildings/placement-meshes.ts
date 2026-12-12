@@ -33,6 +33,15 @@ import { varyMedical } from "./medical-variants.js";
 import { createRecreationFacility } from "./recreation.js";
 import { createRecreationFacilityMesh } from "./recreation-geometry.js";
 import { varyRecreationFacility } from "./recreation-variants.js";
+import { createMonument } from "./monument.js";
+import { createMonumentMesh } from "./monument-geometry.js";
+import { varyMonument } from "./monument-variants.js";
+import { createFerrisWheel } from "./ferris-wheel.js";
+import { createFerrisWheelMesh } from "./ferris-wheel-geometry.js";
+import { varyFerrisWheel } from "./ferris-wheel-variants.js";
+import { createZoo } from "./zoo.js";
+import { createZooMesh } from "./zoo-geometry.js";
+import { varyZoo } from "./zoo-variants.js";
 import { createWasteFacility } from "./waste.js";
 import { createWasteFacilityMesh } from "./waste-geometry.js";
 import { varyWasteFacility } from "./waste-variants.js";
@@ -65,6 +74,9 @@ const FALLBACK_DISTRICT_KIND: Readonly<Record<string, DistrictKind>> = {
   warehouse: "industrial",
   waste: "industrial",
   recreation: "park",
+  monument: "public",
+  "ferris-wheel": "park",
+  zoo: "park",
   school: "public",
   medical: "public",
   municipal: "public",
@@ -135,6 +147,16 @@ export function createPlacementMesh(placement: BuildingPlacement): THREE.Group {
         return createRecreationFacilityMesh(
           createRecreationFacility(placement.id, position, 90, seed)
         );
+      case "monument":
+        return createMonumentMesh(
+          createMonument(placement.id, position, 30, seed)
+        );
+      case "ferris-wheel":
+        return createFerrisWheelMesh(
+          createFerrisWheel(placement.id, position, 60, seed)
+        );
+      case "zoo":
+        return createZooMesh(createZoo(placement.id, position, 240, seed));
       case "waste":
         return createWasteFacilityMesh(
           createWasteFacility(placement.id, position, 200, seed)
@@ -235,6 +257,15 @@ export function varyPlacementMesh(
       break;
     case "recreation":
       varyRecreationFacility(mesh, seed);
+      break;
+    case "monument":
+      varyMonument(mesh, seed);
+      break;
+    case "ferris-wheel":
+      varyFerrisWheel(mesh, seed);
+      break;
+    case "zoo":
+      varyZoo(mesh, seed);
       break;
     case "waste":
       varyWasteFacility(mesh, seed);

@@ -28,19 +28,31 @@ export interface SettlementProfile {
   readonly region: RegionShape;
   /** District mix in placement order. */
   readonly districts: readonly DistrictPlan[];
+  /**
+   * Landmark kinds the generator guarantees this tier hosts, planted after
+   * block placement so district pools stay at their baseline kinds and no
+   * shared RNG drift can move another settlement's layout. Absent means the
+   * tier hosts none (a village stays cottages plus fields).
+   */
+  readonly landmarkPlan?: readonly string[];
 }
 
 /**
  * Density and composition per tier. A city carries the full five-kind mix
  * at the highest per-block counts; a town adds houses, shops, and a school;
- * a village is cottages plus fields. Buildings-per-area rises strictly with
- * the tier, which is what makes the regional hierarchy readable on the map.
+ * a village is cottages plus fields. Landmarks give the upper tiers civic
+ * character through `landmarkPlan`: the city raises the marquee anchors
+ * (monument, ferris wheel, zoo), a town gets a monument. District building
+ * pools stay baseline so landmark planting never shifts another settlement's
+ * layout. Buildings-per-area rises strictly with the tier, which is what
+ * makes the regional hierarchy readable on the map.
  */
 export const SETTLEMENT_PROFILES: Readonly<
   Record<SettlementType, SettlementProfile>
 > = {
   city: {
     region: { rows: 8, cols: 8 },
+    landmarkPlan: ["monument", "ferris-wheel", "zoo"],
     districts: [
       {
         key: "old-town",
@@ -76,6 +88,7 @@ export const SETTLEMENT_PROFILES: Readonly<
   },
   town: {
     region: { rows: 2, cols: 4 },
+    landmarkPlan: ["monument"],
     districts: [
       {
         key: "homes",
