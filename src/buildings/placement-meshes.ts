@@ -48,6 +48,9 @@ import { varyWasteFacility } from "./waste-variants.js";
 import { createTransitFacility } from "./transit.js";
 import { createTransitFacilityMesh } from "./transit-geometry.js";
 import { varyTransitFacility } from "./transit-variants.js";
+import { createStation } from "./station.js";
+import { createStationMesh } from "./station-geometry.js";
+import { varyStationMesh } from "./station-variants.js";
 import { createMunicipalBuilding } from "./municipal.js";
 import { createMunicipalBuildingMesh } from "./municipal-geometry.js";
 import { varyMunicipalBuilding } from "./municipal-variants.js";
@@ -81,6 +84,7 @@ const FALLBACK_DISTRICT_KIND: Readonly<Record<string, DistrictKind>> = {
   medical: "public",
   municipal: "public",
   transit: "public",
+  station: "public",
 };
 
 /** FNV-1a-style 32-bit hash: seeds every derived choice from the placement id. */
@@ -172,6 +176,8 @@ export function createPlacementMesh(placement: BuildingPlacement): THREE.Group {
             seed
           )
         );
+      case "station":
+        return createStationMesh(createStation(placement.id, position, seed));
       case "municipal":
         return createMunicipalBuildingMesh(
           createMunicipalBuilding(
@@ -272,6 +278,9 @@ export function varyPlacementMesh(
       break;
     case "transit":
       varyTransitFacility(mesh, seed);
+      break;
+    case "station":
+      varyStationMesh(mesh, seed);
       break;
     case "municipal":
       varyMunicipalBuilding(mesh, seed);

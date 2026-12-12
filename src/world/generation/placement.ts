@@ -34,6 +34,9 @@ const FOOTPRINTS: Readonly<Record<string, Footprint>> = {
   recreation: { width: 14, depth: 9 },
   waste: { width: 13, depth: 9 },
   transit: { width: 12, depth: 7 },
+  // Rail platform hall: longer and deeper than a bus shelter so the gable
+  // canopy and ticket wing clear their neighbours.
+  station: { width: 16, depth: 9 },
   // Depot and utility-office variants differ; keep the larger envelope so
   // whichever variant lands still clears its neighbours.
   municipal: { width: 15, depth: 10 },
