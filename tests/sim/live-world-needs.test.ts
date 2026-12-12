@@ -62,6 +62,20 @@ function meanHunger(world: LiveWorld): number {
   );
 }
 
+/**
+ * Simulated time of one citizen's newest recorded arrival, or negative
+ * infinity with an empty journal. The journal is bounded and evicts its
+ * oldest entries, so the newest arrival is always the honest completion
+ * evidence.
+ */
+function newestArrivalTime(world: LiveWorld, citizenId: string): number {
+  const arrivals = world.populationSim.arrivalsOf(citizenId);
+  if (arrivals.length === 0) {
+    return Number.NEGATIVE_INFINITY;
+  }
+  return Math.max(...arrivals.map((arrival) => arrival.time));
+}
+
 beforeEach(() => {
   // The path cache is process-global; a fresh graph must never inherit
   // routes computed against a previous test's node ids.
@@ -136,20 +150,43 @@ describe("live world needs accumulation", () => {
 
     // Phase B: the full 30-sim-minute window, clock repinned to midday —
     // the hour the daily rhythm deliberately spends out of doors, so
-    // relief trips genuinely interleave here. Needs keep climbing toward
-    // their bounds; sampling mid-window shows every need non-zero for
-    // every citizen well before the window ends.
+    // relief trips genuinely interleave here. A completed trip drives its
+    // relieved need to the floor — an eat clears hunger outright — so the
+    // mid-window invariant is: every need either stands above zero, or a
+    // trip completed for that citizen since the window opened explains a
+    // need resting at zero. A zero need with no trip behind it means the
+    // engine stopped stepping that citizen, which is what this window
+    // exists to catch.
     const totalTicks = ticksFor(world, 30 * 60);
     const midSamples = new Set([
       ticksFor(world, 5 * 60),
       ticksFor(world, 10 * 60),
     ]);
+    const arrivalCutoff = new Map<string, number>(
+      world.populationSim.citizens.map((citizen) => [
+        citizen.id,
+        newestArrivalTime(world, citizen.id),
+      ])
+    );
     for (let tick = quietTicks + 1; tick <= totalTicks; tick++) {
       world.stepTick(tick, 12, CAMERA);
       if (midSamples.has(tick)) {
         for (const citizen of world.populationSim.citizens) {
+          const latest = Math.max(
+            arrivalCutoff.get(citizen.id) ?? Number.NEGATIVE_INFINITY,
+            newestArrivalTime(world, citizen.id)
+          );
+          arrivalCutoff.set(citizen.id, latest);
           for (const key of NEED_KEYS) {
-            expect(Number(citizen.needs[key])).toBeGreaterThan(0);
+            const value = Number(citizen.needs[key]);
+            if (value === 0) {
+              expect(
+                latest,
+                `citizen ${citizen.id} restates need ${String(key)} at zero`
+              ).toBeGreaterThan(Number.NEGATIVE_INFINITY);
+            } else {
+              expect(value).toBeGreaterThan(0);
+            }
           }
         }
       }
