@@ -164,4 +164,32 @@ describe("PopulationSim at scale", () => {
     };
     expect(build()).toEqual(build());
   });
+
+  it("keeps citizens at the vertical datum while walking hilly terrain", () => {
+    const world = createScaleCityWorld({
+      seed: WORLD_SEED,
+      population: 500,
+    });
+    // Sanity: this world's terrain actually carries relief, so the datum
+    // assertions below are meaningful rather than trivially flat.
+    let min = Infinity;
+    let max = -Infinity;
+    for (const h of world.city.terrain.heights.flat()) {
+      if (h < min) min = h;
+      if (h > max) max = h;
+    }
+    expect(max - min).toBeGreaterThan(1);
+
+    const sim = new PopulationSim(world);
+    const datumY = world.citizens.map((c) => c.position.y);
+    for (let tick = 0; tick < TICKS; tick++) {
+      sim.step(DT, tick);
+    }
+
+    // Simulation positions never absorb terrain elevation: resting the body
+    // on the surface belongs to the render side, which samples heightAt.
+    world.citizens.forEach((citizen, i) => {
+      expect(Math.abs(citizen.position.y - datumY[i])).toBeLessThanOrEqual(0.5);
+    });
+  }, 60_000);
 });

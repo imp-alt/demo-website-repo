@@ -556,6 +556,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Citizens now walk smoothly over hilly terrain: bodies follow the ground
+  surface as they move instead of popping upward or floating above slopes
+  when passing between street nodes, and their walking speed no longer
+  changes with the steepness of the street.
+
 - Citizens now live at an observable pace: a commute finishes inside one
   simulated day instead of dragging on for weeks, needs get relieved during
   a real life, and a full daily cycle — rush hour, work, errands, night —
