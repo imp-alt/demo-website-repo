@@ -5,12 +5,19 @@ import type { RoadLayout } from "../../world/roads-types.js";
 import type { BuildingPlacement } from "../../world/generation/types.js";
 import {
   ACCENT_LIGHT,
-  ACCENT_MEDICAL,
   ACCENT_SIGN,
   ACCENT_WINDOW,
   ROAD_SURFACE,
   VEGETATION_FOLIAGE,
 } from "../../render/palette.js";
+import {
+  createBusAsset,
+  createCargoHaulerAsset,
+  createDeliveryTruckAsset,
+  createTrainConsistAsset,
+  createWasteTruckAsset,
+  type VehicleMeshAsset,
+} from "../../render/vehicle-meshes.js";
 import { CitizenCrowdRenderer } from "../../render/crowd.js";
 import {
   buildTerrain,
@@ -24,11 +31,11 @@ import { buildStreetFurniture } from "../../world/furniture/furniture.js";
 import { buildVegetation } from "../../world/vegetation/vegetation.js";
 import { buildRoadNetwork } from "../../world/roads.js";
 
-/** Body height of every vehicle and bus box; meshes rest just above it. */
+/** Body height of every vehicle and bus asset; meshes rest just above it. */
 export const VEHICLE_BODY_HEIGHT = 1.4;
 /** Rest above the road surface. */
 export const VEHICLE_MESH_Y_OFFSET = VEHICLE_BODY_HEIGHT / 2 + 0.06;
-/** Body height of the train box; taller than every road vehicle. */
+/** Height of the train-car body envelope; taller than every road vehicle. */
 export const TRAIN_BODY_HEIGHT = 1.9;
 /** Rest above the rail bed for train meshes. */
 export const TRAIN_MESH_Y_OFFSET = TRAIN_BODY_HEIGHT / 2 + 0.06;
@@ -131,77 +138,46 @@ export function buildSceneContent(
     );
   });
 
-  // One box geometry and one material per vehicle purpose, shared by every
-  // vehicle and bus mesh: the bodies are identical shapes differing only by
-  // transform and purpose colour, so sharing keeps a single geometry upload
-  // instead of one allocation per mesh.
+  // Each purpose reads as a distinct fleet type: one shared merged geometry
+  // and material set per asset, so every vehicle of a type draws from the
+  // same geometry upload. The primary body colour stays keyed by purpose.
   const vehicleBodyColors: Record<VehiclePurpose, number> = {
     delivery: ACCENT_SIGN,
     waste: VEGETATION_FOLIAGE,
     transit: ACCENT_WINDOW,
     merchant: ACCENT_LIGHT,
   };
-  const vehicleBodyGeometry = new THREE.BoxGeometry(
-    1.8,
-    VEHICLE_BODY_HEIGHT,
-    3.2
-  );
-  const vehicleBodyMaterials = new Map<
-    VehiclePurpose,
-    THREE.MeshStandardMaterial
-  >(
-    (Object.keys(vehicleBodyColors) as VehiclePurpose[]).map((purpose) => [
-      purpose,
-      new THREE.MeshStandardMaterial({
-        color: vehicleBodyColors[purpose],
-        roughness: 0.6,
-        metalness: 0.0,
-      }),
-    ])
-  );
+  const vehicleAssets: Record<VehiclePurpose, VehicleMeshAsset> = {
+    delivery: createDeliveryTruckAsset(vehicleBodyColors.delivery),
+    waste: createWasteTruckAsset(vehicleBodyColors.waste),
+    transit: createBusAsset(vehicleBodyColors.transit),
+    merchant: createCargoHaulerAsset(vehicleBodyColors.merchant),
+  };
 
   const vehicleMeshes = new Map<string, THREE.Mesh>();
 
-  // A small cab/windshield marker flush with each body's front face: the box
-  // bodies are otherwise symmetric, so without it the heading a vehicle faces
-  // would be invisible. Local +Z is the facing axis the heading helper writes.
-  const cabMarkerGeometry = new THREE.BoxGeometry(1.4, 0.5, 0.6);
-  const cabMarkerMaterial = new THREE.MeshStandardMaterial({
-    color: ACCENT_WINDOW,
-    roughness: 0.3,
-    metalness: 0.1,
-  });
-  const addCabMarker = (mesh: THREE.Mesh): void => {
-    const cab = new THREE.Mesh(cabMarkerGeometry, cabMarkerMaterial);
-    cab.position.set(0, 0.45, 1.3);
-    mesh.add(cab);
-  };
-
+  // Every mesh faces local +Z, the axis the heading helper writes into
+  // rotation.y, and rests on terrain through the caller's Y offset.
   for (const id of world.vehicleSystem.listVehicleIds()) {
     const snapshot = world.vehicleSystem.vehicleOf(id);
     if (!snapshot) {
       continue;
     }
-    const mesh = new THREE.Mesh(
-      vehicleBodyGeometry,
-      vehicleBodyMaterials.get(snapshot.purpose)!
-    );
+    const asset = vehicleAssets[snapshot.purpose];
+    const mesh = new THREE.Mesh(asset.geometry, asset.materials);
     mesh.castShadow = true;
-    addCabMarker(mesh);
     scene.add(mesh);
     vehicleMeshes.set(id, mesh);
   }
 
-  // Public transportation: one mesh per registered bus. Cities without two
-  // transit placements register no route, so this stays empty.
+  // Public transportation: one mesh per registered bus, sharing the transit
+  // fleet's bus geometry. Cities without two transit placements register no
+  // route, so this stays empty.
   const busMeshes = new Map<string, THREE.Mesh>();
+  const busAsset = vehicleAssets.transit;
   for (const id of world.transitSystem.listBusIds()) {
-    const mesh = new THREE.Mesh(
-      vehicleBodyGeometry,
-      vehicleBodyMaterials.get("transit")!
-    );
+    const mesh = new THREE.Mesh(busAsset.geometry, busAsset.materials);
     mesh.castShadow = true;
-    addCabMarker(mesh);
     scene.add(mesh);
     busMeshes.set(id, mesh);
   }
@@ -248,29 +224,14 @@ export function buildSceneContent(
   scene.add(railGroup);
   liftToTerrain(railGroup, queries.heightAt);
 
-  // One mesh per registered train: longer than any road vehicle and wearing
-  // the red accent no other fleet uses, with a dark roof strip for the
-  // silhouette. The frame loop syncs positions from the rail system.
-  const trainBodyGeometry = new THREE.BoxGeometry(2.2, TRAIN_BODY_HEIGHT, 5.6);
-  const trainBodyMaterial = new THREE.MeshStandardMaterial({
-    color: ACCENT_MEDICAL,
-    roughness: 0.55,
-    metalness: 0.05,
-  });
-  const trainRoofGeometry = new THREE.BoxGeometry(2.4, 0.25, 5.8);
-  const trainRoofMaterial = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(ROAD_SURFACE).multiplyScalar(0.55).getHex(),
-    roughness: 0.8,
-    metalness: 0.1,
-  });
+  // One mesh per registered train: a coupled two-car consist wearing the red
+  // accent no other fleet uses, merged into a single geometry so the frame
+  // loop keeps syncing one position per train from the rail system.
+  const trainAsset = createTrainConsistAsset();
   const trainMeshes = new Map<string, THREE.Mesh>();
   for (const id of world.railSystem.listTrainIds()) {
-    const mesh = new THREE.Mesh(trainBodyGeometry, trainBodyMaterial);
+    const mesh = new THREE.Mesh(trainAsset.geometry, trainAsset.materials);
     mesh.castShadow = true;
-    const roof = new THREE.Mesh(trainRoofGeometry, trainRoofMaterial);
-    roof.position.set(0, TRAIN_BODY_HEIGHT / 2 + 0.125, 0);
-    roof.castShadow = true;
-    mesh.add(roof);
     scene.add(mesh);
     trainMeshes.set(id, mesh);
   }
