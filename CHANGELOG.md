@@ -10,6 +10,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Streets now read organic instead of grid-like: roads curve with large
+  smooth bends between intersections, spacing varies across the map, and
+  paths bow around terrain while bridges still form only where a river is
+  actually crossed.
+
 - Trains now run between settlements: every settlement grows a railway
   station, rail lines connect them with track routed around impassable
   terrain, and scheduled trains depart on a fixed headway at speeds above

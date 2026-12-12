@@ -4,12 +4,16 @@ import { createTerrainQueries } from "../terrain/index.js";
 import { createRng, type Rng } from "./rng.js";
 
 /**
- * The seeded, terrain-aware road network: a jittered base grid whose central
- * segments are subdivided for a density gradient, classified into a road
+ * The seeded, terrain-aware road network: a smoothly warped intersection
+ * skeleton whose spans are emitted as organically curving polylines — large
+ * tapered perpendicular wander sampled from coherent value noise, subdivided
+ * toward the centre for the density gradient, classified into a road
  * hierarchy by distance from the map centre, routed around rivers with bank
  * nodes and bridge-class edges, and lined with sidewalks in the street band.
- * Pure: every random draw comes from labelled streams over the seed, so one
- * seed always yields a deep-equal network.
+ * Pure: every random draw comes from labelled streams over the seed and the
+ * warp derives only from seed, indices, and grid parameters — never from
+ * terrain data — so one seed always yields a deep-equal network, and a flat
+ * world is unaffected by whether terrain is attached.
  */
 
 /** Distance within which a segment midpoint becomes highway class. */
@@ -33,8 +37,31 @@ const MIN_SUBDIVIDE_FACTOR = 0.5;
 /** Sidewalk gap past the road-corridor half width. */
 const SIDEWALK_GAP = 1.5;
 
-/** Perpendicular wander of an inserted node, as a fraction of jitterMax. */
-const ORGANIC_JITTER_FRACTION = 0.5;
+/** Radius around an intersection anchor inside which a pavement may legally
+ * meet a roadway; beyond it, a crossing walk chord drops the sidewalk.
+ * Matches the consumer contract: intersection and crosswalk corner zones are
+ * the designated points where pedestrians meet a roadway, and generation
+ * must not produce pavements that contradict it. */
+const SIDEWALK_CORNER_TOLERANCE = 7.9;
+
+/** Intersection displacement amplitude, as a fraction of blockSize,
+ * clamped into [2, 8] world units. Moves base intersections off their grid
+ * points coherently so blocks read irregular rather than machined. */
+const INTERSECTION_WARP_FRACTION = 0.15;
+const INTERSECTION_WARP_MIN = 2;
+const INTERSECTION_WARP_MAX = 8;
+
+/** Peak perpendicular wander of a subdivided span, as a fraction of
+ * blockSize, clamped into the [8, 12] unit organic band. Every inserted
+ * node reaches at least {@link WANDER_FLOOR} of this at its envelope peak. */
+const WANDER_PEAK_FRACTION = 0.25;
+const WANDER_PEAK_MIN = 8;
+const WANDER_PEAK_MAX = 12;
+const WANDER_FLOOR = 0.9;
+
+/** Coherence scale of the wander noise: one noise cell per this multiple
+ * of blockSize, so neighbouring spans curve together instead of zigzagging. */
+const NOISE_WAVELENGTH_FRACTION = 0.8;
 
 /** Water-scan passes allowed on one span before degrading it to a bridge. */
 const MAX_CUT_PASSES = 4;
@@ -93,7 +120,8 @@ export function generateRoadNetwork(
 ): RoadNetworkLayout {
   const queries = createTerrainQueries(terrain);
   const lineRand = createRng(seed, "roads:lines");
-  const organic = createRng(seed, "roads:organic");
+  const warpRand = createRng(seed, "roads:warp");
+  const organicRand = createRng(seed, "roads:organic");
 
   const linesX = roadLinePositions(
     params.columns,
@@ -106,6 +134,47 @@ export function generateRoadNetwork(
     params.blockSize,
     params.jitterMax,
     lineRand
+  );
+
+  // The warp fields derive only from the seed and grid parameters, so they
+  // are identical whether the terrain is flat, generated, or absent-water.
+  const wavelength = params.blockSize * NOISE_WAVELENGTH_FRACTION;
+  const warpAmp = clamp(
+    params.blockSize * INTERSECTION_WARP_FRACTION,
+    INTERSECTION_WARP_MIN,
+    INTERSECTION_WARP_MAX
+  );
+  const wanderPeak = clamp(
+    params.blockSize * WANDER_PEAK_FRACTION,
+    WANDER_PEAK_MIN,
+    WANDER_PEAK_MAX
+  );
+  const cellsPerBlock = 1 / NOISE_WAVELENGTH_FRACTION;
+  const extentHalf =
+    ((Math.max(params.columns, params.rows) - 1) * params.blockSize) / 2 +
+    warpAmp +
+    wanderPeak +
+    wavelength;
+  const intersectionWarpX = createValueNoise(
+    warpRand,
+    0,
+    0,
+    (params.columns - 1) * cellsPerBlock,
+    (params.rows - 1) * cellsPerBlock
+  );
+  const intersectionWarpZ = createValueNoise(
+    warpRand,
+    0,
+    0,
+    (params.columns - 1) * cellsPerBlock,
+    (params.rows - 1) * cellsPerBlock
+  );
+  const wanderNoise = createValueNoise(
+    organicRand,
+    -extentHalf / wavelength,
+    -extentHalf / wavelength,
+    extentHalf / wavelength,
+    extentHalf / wavelength
   );
 
   const nodes: NavNode[] = [];
@@ -130,13 +199,22 @@ export function generateRoadNetwork(
     },
   };
 
-  // Base intersection nodes, snapped out of river cells so no road node ever
-  // stands in water; the snap direction is deterministic per position.
+  // Base intersection nodes: each grid point displaced by the coherent warp
+  // field, then snapped out of river cells so no road node ever stands in
+  // water; the snap direction is deterministic per position.
   const base: Endpoint[][] = [];
   for (let r = 0; r < params.rows; r++) {
     const row: Endpoint[] = [];
     for (let c = 0; c < params.columns; c++) {
-      const settled = snapOutOfWater(linesX[c], linesZ[r], queries, terrain);
+      const warpedX =
+        linesX[c] +
+        (intersectionWarpX(c * cellsPerBlock, r * cellsPerBlock) * 2 - 1) *
+          warpAmp;
+      const warpedZ =
+        linesZ[r] +
+        (intersectionWarpZ(c * cellsPerBlock, r * cellsPerBlock) * 2 - 1) *
+          warpAmp;
+      const settled = snapOutOfWater(warpedX, warpedZ, queries, terrain);
       const id = `road-${r}-${c}`;
       const y = lift(settled.x, settled.z);
       nodes.push({
@@ -163,8 +241,11 @@ export function generateRoadNetwork(
     }
   }
 
-  // Emit spans: bridges verbatim, dry spans classified, subdivided toward the
-  // centre, and — in the street band — lined with parallel sidewalks.
+  // Emit spans: bridges verbatim, dry spans classified, curved toward the
+  // centre for the density gradient. Street sidewalks are deferred to a
+  // second pass so every roadway chord exists when they are validated.
+  const roadChords: Chord[] = [];
+  const sidewalkJobs: readonly Endpoint[][] = [];
   let edgeSeq = 0;
   for (const span of spans) {
     if (span.bridge) {
@@ -185,7 +266,9 @@ export function generateRoadNetwork(
       span,
       kind,
       params,
-      organic,
+      wanderNoise,
+      wavelength,
+      wanderPeak,
       sink,
       settle,
       queries
@@ -197,22 +280,63 @@ export function generateRoadNetwork(
         to: points[i + 1].id,
         kind,
       });
+      roadChords.push({
+        ax: points[i].x,
+        az: points[i].z,
+        bx: points[i + 1].x,
+        bz: points[i + 1].z,
+      });
     }
     if (kind === "street") {
-      emitSidewalk(
-        points,
-        params,
-        sink,
-        settle,
-        queries,
-        edges,
-        () => `road-walk-${edgeSeq++}`,
-        () => `road-cross-${edgeSeq++}`
-      );
+      sidewalkJobs.push(points);
     }
   }
 
+  // Lay the street-band sidewalks once the full roadway chord set is known:
+  // a curved roadway can sweep into a neighbour's sidewalk corridor, and a
+  // pavement crossing a roadway away from an intersection corner is dropped
+  // rather than routed through traffic.
+  const roadDegree = new Map<string, number>();
+  for (const edge of edges) {
+    if (edge.kind === "sidewalk" || edge.kind === "crossing") continue;
+    roadDegree.set(edge.from, (roadDegree.get(edge.from) ?? 0) + 1);
+    roadDegree.set(edge.to, (roadDegree.get(edge.to) ?? 0) + 1);
+  }
+  const anchors: { x: number; z: number }[] = [];
+  for (const node of nodes) {
+    if (node.kind === "road" && (roadDegree.get(node.id) ?? 0) >= 2) {
+      anchors.push({ x: node.position.x, z: node.position.z });
+    }
+  }
+  for (const points of sidewalkJobs) {
+    emitSidewalk(
+      points,
+      params,
+      sink,
+      settle,
+      queries,
+      roadChords,
+      anchors,
+      edges,
+      () => `road-walk-${edgeSeq++}`,
+      () => `road-cross-${edgeSeq++}`
+    );
+  }
+
   return { linesX, linesZ, nodes, edges };
+}
+
+/** A flat roadway chord in the x/z plane, kept for sidewalk validation. */
+interface Chord {
+  readonly ax: number;
+  readonly az: number;
+  readonly bx: number;
+  readonly bz: number;
+}
+
+/** Clamps a value into the inclusive range [min, max]. */
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), max);
 }
 
 /**
@@ -236,12 +360,63 @@ function roadLinePositions(
   return positions;
 }
 
+/**
+ * A coherent value-noise sampler over the rectangle [minU,maxU]×[minV,maxV]
+ * in lattice units: uniform values fill a padded integer lattice in fixed
+ * row-major draw order, and sampling bilinearly interpolates with a smooth
+ * ease so nearby query points return nearby values. Curves built from it
+ * bend together instead of zigzagging.
+ */
+function createValueNoise(
+  rand: Rng,
+  minU: number,
+  minV: number,
+  maxU: number,
+  maxV: number
+): (u: number, v: number) => number {
+  const i0 = Math.floor(minU) - 1;
+  const j0 = Math.floor(minV) - 1;
+  const width = Math.max(2, Math.ceil(maxU) - i0 + 2);
+  const height = Math.max(2, Math.ceil(maxV) - j0 + 2);
+  const values: number[] = [];
+  for (let j = 0; j < height; j++) {
+    for (let i = 0; i < width; i++) {
+      values.push(rand.next());
+    }
+  }
+  const at = (i: number, j: number): number => values[j * width + i];
+  return (u, v) => {
+    const fu = u - i0;
+    const fv = v - j0;
+    const ci = Math.min(width - 2, Math.max(0, Math.floor(fu)));
+    const cj = Math.min(height - 2, Math.max(0, Math.floor(fv)));
+    const tu = clamp01(fu - ci);
+    const tv = clamp01(fv - cj);
+    const top = at(ci, cj) + (at(ci + 1, cj) - at(ci, cj)) * tu;
+    const bottom = at(ci, cj + 1) + (at(ci + 1, cj + 1) - at(ci, cj + 1)) * tu;
+    return top + (bottom - top) * tv;
+  };
+}
+
+function clamp01(value: number): number {
+  return Math.min(Math.max(value, 0), 1);
+}
+
 /** The hierarchy class a segment earns from its midpoint's distance. */
 function roadClassFor(midDistance: number): NavEdgeKind {
   if (midDistance <= HIGHWAY_RADIUS) return "highway";
   if (midDistance <= ARTERIAL_RADIUS) return "arterial";
   if (midDistance <= STREET_RADIUS) return "street";
   return "dirt";
+}
+
+/** Subdivision part count per class: denser near the centre keeps the
+ * band-density gradient monotonic while every class still curves. */
+function partsFor(kind: NavEdgeKind): number {
+  if (kind === "highway") return 5;
+  if (kind === "arterial") return 3;
+  if (kind === "street") return 2;
+  return 1;
 }
 
 /** True when the terrain marks a world position as river. */
@@ -425,22 +600,29 @@ function atDistance(
 }
 
 /**
- * Splits a dry span into its rendered polyline: highways into three parts and
- * arterials into two for the density gradient, everything else left whole.
- * Inserted points wander perpendicular to the span by a seeded fraction of
- * jitterMax so the network reads organic rather than machine-straight.
+ * Turns a dry span into its rendered polyline: several inserted points along
+ * a smooth perpendicular offset — coherent noise scaled by a sine envelope
+ * that vanishes at both endpoints, floored at three quarters of the peak
+ * wander — so the span bows well clear of the straight chord while landing
+ * exactly on both endpoints. Highways take the most inserts, then arterials,
+ * then everything else, keeping the density gradient monotonic. Every
+ * candidate chord is validated against water; a chain that still touches
+ * water degrades to the undivided dry span the water cut already proved
+ * clean.
  */
 function subdivide(
   span: Span,
   kind: NavEdgeKind,
   params: RoadNetworkParams,
-  rand: Rng,
+  wander: (u: number, v: number) => number,
+  wavelength: number,
+  wanderPeak: number,
   sink: NodeSink,
   settle: (x: number, z: number) => { x: number; z: number },
   queries: TerrainQueries
 ): Endpoint[] {
   const length = Math.hypot(span.to.x - span.from.x, span.to.z - span.from.z);
-  const parts = kind === "highway" ? 3 : kind === "arterial" ? 2 : 1;
+  const parts = partsFor(kind);
   const start: Endpoint = {
     id: span.from.id,
     x: span.from.x,
@@ -453,7 +635,7 @@ function subdivide(
     y: span.to.y,
     z: span.to.z,
   };
-  if (parts === 1 || length < params.blockSize * MIN_SUBDIVIDE_FACTOR) {
+  if (parts < 2 || length < params.blockSize * MIN_SUBDIVIDE_FACTOR) {
     return [start, end];
   }
   const dx = (span.to.x - span.from.x) / length;
@@ -465,17 +647,25 @@ function subdivide(
   const endPt = { x: end.x, z: end.z };
   for (let i = 1; i < parts; i++) {
     const t = i / parts;
-    // The wander draw happens unconditionally so the stream stays aligned;
-    // a candidate dragging either neighbouring chord into water falls back
-    // to the on-line point, and a slot finding no dry spot is simply skipped.
-    const wander =
-      rand.nextFloat(-1, 1) * params.jitterMax * ORGANIC_JITTER_FRACTION;
     const onLine = {
       x: start.x + dx * length * t,
       z: start.z + dz * length * t,
     };
+    // The envelope zeroes the wander at both endpoints and stays shallow
+    // near them, so chords leaving an intersection hug the straight line and
+    // do not sweep into a neighbour's corner; the floor keeps mid-span
+    // deviation inside the organic band even where the noise crosses zero.
+    const sine = Math.sin(Math.PI * t);
+    const envelope = sine * sine;
+    const signed = wander(onLine.x / wavelength, onLine.z / wavelength) * 2 - 1;
+    const magnitude =
+      wanderPeak * (WANDER_FLOOR + (1 - WANDER_FLOOR) * Math.abs(signed));
+    // The side alternates with the noise sign while the magnitude keeps its
+    // floor, so a zero-crossing flips direction instead of cancelling the bow.
+    const direction = signed < 0 ? -1 : 1;
+    const offset = direction * magnitude * envelope;
     const candidates = [
-      settle(onLine.x - dz * wander, onLine.z + dx * wander),
+      settle(onLine.x - dz * offset, onLine.z + dx * offset),
       settle(onLine.x, onLine.z),
     ];
     for (const cand of candidates) {
@@ -505,10 +695,41 @@ function subdivide(
   return points;
 }
 
+/** Where the two open segments cross at interior points of both, else null.
+ * Shared endpoints and collinear touching never count, so chords meeting at
+ * an intersection node stay valid. */
+function properCrossing(
+  a1: { x: number; z: number },
+  a2: { x: number; z: number },
+  b1: { x: number; z: number },
+  b2: { x: number; z: number }
+): { x: number; z: number } | null {
+  const rx = a2.x - a1.x;
+  const rz = a2.z - a1.z;
+  const sx = b2.x - b1.x;
+  const sz = b2.z - b1.z;
+  const denominator = rx * sz - rz * sx;
+  if (Math.abs(denominator) < 1e-12) return null;
+  const qx = b1.x - a1.x;
+  const qz = b1.z - a1.z;
+  const t = (qx * sz - qz * sx) / denominator;
+  const u = (qx * rz - qz * rx) / denominator;
+  const epsilon = 1e-9;
+  if (!(t > epsilon && t < 1 - epsilon && u > epsilon && u < 1 - epsilon)) {
+    return null;
+  }
+  return { x: a1.x + rx * t, z: a1.z + rz * t };
+}
+
 /**
  * Lays a sidewalk polyline parallel to a street span, offset to the left of
- * travel direction, and ties both of its ends to the roadway with crossing
- * edges so pedestrians can reach it from the road graph.
+ * each point's local travel direction so it follows the roadway's curve,
+ * and ties every roadway node along the span to its pavement with a crossing
+ * edge so pedestrians can reach it from the road graph. Dropped entirely
+ * when a river runs between the roadway and its offset, or when a walk chord
+ * would cross a roadway away from an intersection corner — organic curvature
+ * can sweep one span's pavement into a neighbour's traffic lane, and
+ * pedestrians must only ever meet a roadway at a crossing.
  */
 function emitSidewalk(
   points: readonly Endpoint[],
@@ -516,55 +737,84 @@ function emitSidewalk(
   sink: NodeSink,
   settle: (x: number, z: number) => { x: number; z: number },
   queries: TerrainQueries,
+  roadChords: readonly Chord[],
+  anchors: readonly { x: number; z: number }[],
   edges: NavEdge[],
   walkEdgeId: () => string,
   crossEdgeId: () => string
 ): void {
   if (points.length < 2) return;
-  const first = points[0];
-  const last = points[points.length - 1];
-  const length = Math.max(1e-9, Math.hypot(last.x - first.x, last.z - first.z));
-  const dx = (last.x - first.x) / length;
-  const dz = (last.z - first.z) / length;
   const offset = params.roadWidth / 2 + SIDEWALK_GAP;
-  const offsetX = -dz * offset;
-  const offsetZ = dx * offset;
 
-  // Validate the whole run before creating anything: a river running between
-  // the roadway and its parallel offset drops the sidewalk entirely rather
-  // than leaving a connector or walk edge crossing water.
-  const positions = points.map((p) => settle(p.x + offsetX, p.z + offsetZ));
+  // Local normal per point: the average of the two adjoining segment
+  // directions, so the sidewalk bends with the roadway instead of cutting
+  // across its chords. Endpoints use their single adjoining segment.
+  const positions = points.map((point, index) => {
+    const before = points[Math.max(0, index - 1)];
+    const after = points[Math.min(points.length - 1, index + 1)];
+    const length = Math.max(
+      1e-9,
+      Math.hypot(after.x - before.x, after.z - before.z)
+    );
+    const dx = (after.x - before.x) / length;
+    const dz = (after.z - before.z) / length;
+    return settle(point.x - dz * offset, point.z + dx * offset);
+  });
   type Flat = { x: number; z: number };
+  // Every emitted chord is scanned for water: each connector (roadway node
+  // to its offset pavement node) plus each walk chord along the pavement.
   const chords: [Flat, Flat][] = [
-    [first, positions[0]],
+    ...positions.map((pos, index): [Flat, Flat] => [points[index], pos]),
     ...positions
       .slice(0, -1)
       .map((p, i): [Flat, Flat] => [p, positions[i + 1]]),
-    [last, positions[positions.length - 1]],
   ];
   if (chords.some(([a, b]) => segmentTouchesWater(a, b, queries))) return;
+  let crossesRoadwayAwayFromCorner = false;
+  for (let i = 0; i + 1 < positions.length; i++) {
+    for (const chord of roadChords) {
+      const hit = properCrossing(
+        positions[i],
+        positions[i + 1],
+        { x: chord.ax, z: chord.az },
+        { x: chord.bx, z: chord.bz }
+      );
+      if (hit === null) continue;
+      const nearCorner = anchors.some(
+        (anchor) =>
+          Math.hypot(anchor.x - hit.x, anchor.z - hit.z) <=
+          SIDEWALK_CORNER_TOLERANCE
+      );
+      if (!nearCorner) {
+        crossesRoadwayAwayFromCorner = true;
+        break;
+      }
+    }
+    if (crossesRoadwayAwayFromCorner) break;
+  }
+  if (crossesRoadwayAwayFromCorner) return;
 
   const walked: Endpoint[] = positions.map((pos) =>
     sink.sidewalk(pos.x, pos.z)
   );
-  edges.push({
-    id: crossEdgeId(),
-    from: first.id,
-    to: walked[0].id,
-    kind: "crossing",
-  });
-  for (let i = 0; i + 1 < walked.length; i++) {
+  // Every roadway node along the span — not just the two ends — gets a
+  // crossing connector: spans carry subdivision inserts, a door may anchor
+  // to one mid-span, and without a connector there the citizen would walk
+  // the roadway past its own pavement.
+  for (let i = 0; i < walked.length; i++) {
     edges.push({
-      id: walkEdgeId(),
-      from: walked[i].id,
-      to: walked[i + 1].id,
-      kind: "sidewalk",
+      id: crossEdgeId(),
+      from: points[i].id,
+      to: walked[i].id,
+      kind: "crossing",
     });
+    if (i + 1 < walked.length) {
+      edges.push({
+        id: walkEdgeId(),
+        from: walked[i].id,
+        to: walked[i + 1].id,
+        kind: "sidewalk",
+      });
+    }
   }
-  edges.push({
-    id: crossEdgeId(),
-    from: last.id,
-    to: walked[walked.length - 1].id,
-    kind: "crossing",
-  });
 }
