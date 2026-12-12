@@ -182,6 +182,95 @@ function bfsReachable(
   return seen;
 }
 
+describe("organic wander (AC5)", () => {
+  it("bows subdivided spans well clear of the straight chord", () => {
+    const positions = new Map<string, { x: number; z: number }>();
+    for (const seed of PROBE_SEEDS) {
+      const city = generateCity(seed, flatDefinition);
+      positions.clear();
+      for (const node of city.roadNodes) {
+        positions.set(node.id, node.position);
+      }
+      // Walk the roadway chain between neighbouring base intersections and
+      // measure how far its inserted nodes bow away from the straight chord.
+      let maxDeviation = 0;
+      for (let r = 0; r < 5; r++) {
+        for (let c = 0; c + 1 < 5; c++) {
+          const deviation = maxChainDeviation(
+            city,
+            `road-${r}-${c}`,
+            `road-${r}-${c + 1}`,
+            positions
+          );
+          if (deviation !== null) {
+            maxDeviation = Math.max(maxDeviation, deviation);
+          }
+        }
+      }
+      expect(
+        maxDeviation,
+        `seed ${seed} never bows past the organic band`
+      ).toBeGreaterThanOrEqual(8);
+    }
+  });
+});
+
+/**
+ * Largest perpendicular distance from the chord a→b reached by any non-
+ * endpoint node along the roadway edge path connecting them, or null when
+ * the two are directly joined or unreachable over road-kind edges.
+ */
+function maxChainDeviation(
+  city: GeneratedCityLike,
+  fromId: string,
+  toId: string,
+  positions: Map<string, { x: number; z: number }>
+): number | null {
+  const adjacency = new Map<string, string[]>();
+  for (const edge of city.roadEdges) {
+    if (!isRoadEdgeKind(edge.kind)) continue;
+    if (!adjacency.has(edge.from)) adjacency.set(edge.from, []);
+    if (!adjacency.has(edge.to)) adjacency.set(edge.to, []);
+    adjacency.get(edge.from)!.push(edge.to);
+    adjacency.get(edge.to)!.push(edge.from);
+  }
+  // Breadth-first walk collects the shortest roadway path; with no rivers on
+  // flat terrain this is exactly the subdivided span between the pair.
+  const parent = new Map<string, string>([[fromId, fromId]]);
+  const queue = [fromId];
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    if (current === toId) break;
+    for (const next of adjacency.get(current) ?? []) {
+      if (!parent.has(next)) {
+        parent.set(next, current);
+        queue.push(next);
+      }
+    }
+  }
+  if (!parent.has(toId)) return null;
+  const chain: { x: number; z: number }[] = [];
+  let cursor = toId;
+  while (cursor !== fromId) {
+    chain.unshift(positions.get(cursor)!);
+    cursor = parent.get(cursor)!;
+  }
+  // The chord runs between the two base intersections themselves; chain
+  // holds every node strictly between them.
+  const a = positions.get(fromId)!;
+  const b = positions.get(toId)!;
+  const chordLength = Math.hypot(b.x - a.x, b.z - a.z);
+  if (chordLength < 1e-9) return null;
+  let maxDeviation = 0;
+  for (const p of chain) {
+    const deviation = Math.abs(
+      ((b.x - a.x) * (a.z - p.z) - (a.x - p.x) * (b.z - a.z)) / chordLength
+    );
+    maxDeviation = Math.max(maxDeviation, deviation);
+  }
+  return maxDeviation;
+}
+
 describe("determinism (AC5)", () => {
   it("regenerates deep-equal layouts, networks, and nav graphs", () => {
     for (const definition of [flatDefinition, generatedDefinition]) {
