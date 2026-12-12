@@ -532,6 +532,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and spacing, quieter surfaces that stay out of the city's way, clear hover,
   focus, and disabled states, and an inspector anchored top-left so selecting
   something no longer covers the save/load panel.
+- Road traffic now reads by purpose at a glance: delivery vehicles are cab +
+  cargo-box trucks, waste collectors carry a rear loading hopper, buses are
+  elongated window-banded bodies with door indications, and merchant vehicles
+  are tanker haulers; trains run as coupled multi-car consists instead of a
+  single box.
 
 ### Fixed
 
