@@ -1,7 +1,12 @@
 import type { Building, Citizen } from "../../core/types/index.js";
 import type { RelationshipType } from "../../sim/relationships/index.js";
 import { createRelationshipStore } from "../../sim/relationships/index.js";
-import type { PopulationSim, ScaleCityWorld } from "../../sim/population.js";
+import type { NeedKey } from "../../sim/needs/types.js";
+import type {
+  CitizenIntentState,
+  PopulationSim,
+  ScaleCityWorld,
+} from "../../sim/population.js";
 
 /** Largest group of citizens sharing one destination that still bonds. */
 const MAX_SOCIAL_GROUP = 4;
@@ -13,6 +18,18 @@ const TIMELINE_LIMIT = 15;
 export interface RosterEntry {
   readonly id: string;
   readonly name: string;
+  /** Most unmet need at a glance ("Thirst 43%"), or "Needs met". */
+  readonly topNeedLabel: string;
+  /** Short current-activity line ("Walking to House", "Idle", …). */
+  readonly activityLabel: string;
+}
+
+/** One need line of the dossier: key, display label, and 0–1 value. */
+export interface NeedView {
+  readonly key: string;
+  readonly label: string;
+  /** Urgency in [0, 1]: 0 fully satisfied, 1 maximum. */
+  readonly value: number;
 }
 
 /** The full dossier shown for one selected citizen. */
@@ -29,6 +46,14 @@ export interface CitizenDossier {
   readonly position: { readonly x: number; readonly z: number };
   /** What the citizen is doing right now, in words. */
   readonly intentLabel: string;
+  /** All seven tracked needs in canonical order, fresh from the entity. */
+  readonly needs: readonly NeedView[];
+  /**
+   * Plain-language explanation of the current behavior — most pressing
+   * unmet need plus what the citizen is doing or heading toward — derived
+   * only from reported entity fields, never invented.
+   */
+  readonly reason: string;
 }
 
 /** One entry of the citizen's decision feed, newest first. */
@@ -97,6 +122,45 @@ const KIND_REASONS: Readonly<Record<string, string>> = {
   errand: "Running an errand",
 };
 
+/** The seven tracked needs, in the canonical order the sim reports them. */
+const NEED_KEYS: readonly NeedKey[] = [
+  "hunger",
+  "thirst",
+  "energy",
+  "hygiene",
+  "comfort",
+  "social",
+  "leisure",
+];
+
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** The most unmet need as "Thirst 43%", or "Needs met" when all are zero. */
+function topNeedLabel(citizen: Citizen): string {
+  let topKey: string | null = null;
+  let topValue = 0;
+  for (const [key, value] of Object.entries(citizen.needs)) {
+    if (value > topValue) {
+      topKey = key;
+      topValue = value;
+    }
+  }
+  return topKey === null
+    ? "Needs met"
+    : `${capitalize(topKey)} ${String(Math.round(topValue * 100))}%`;
+}
+
+/** The seven needs as label/value lines in canonical order. */
+function needViews(citizen: Citizen): NeedView[] {
+  return NEED_KEYS.map((key) => ({
+    key,
+    label: capitalize(key),
+    value: citizen.needs[key] ?? 0,
+  }));
+}
+
 /**
  * Builds the observatory's pure observation layer over the shared world.
  *
@@ -122,6 +186,20 @@ export function createObservation(
       return null;
     }
     return labelsById.get(buildingId) ?? buildingId;
+  }
+
+  function activityLabel(
+    citizen: Citizen,
+    intent: CitizenIntentState | null
+  ): string {
+    if (intent !== null && intent.state === "walking") {
+      const destination = labelOf(intent.destinationBuildingId);
+      return destination === null ? "Walking" : `Walking to ${destination}`;
+    }
+    const activity = citizen.currentActivity;
+    return activity === null || activity === "idle"
+      ? "Idle"
+      : capitalize(activity);
   }
 
   function observeCitizen(id: string): CitizenObservation | null {
@@ -180,6 +258,35 @@ export function createObservation(
       .sort((a, b) => b.time - a.time || b.tick - a.tick)
       .slice(0, TIMELINE_LIMIT);
 
+    // Why the citizen reads as they do right now: the most pressing unmet
+    // need plus the journey or activity underway. Every clause comes from
+    // reported entity fields; nothing here narrates hidden decision state.
+    const reasonClauses: string[] = [];
+    let topNeedKey: string | null = null;
+    let topNeedValue = 0;
+    for (const [key, value] of Object.entries(citizen.needs)) {
+      if (value > topNeedValue) {
+        topNeedKey = key;
+        topNeedValue = value;
+      }
+    }
+    if (topNeedKey !== null) {
+      reasonClauses.push(
+        `"${topNeedKey}" is the most pressing need (${String(Math.round(topNeedValue * 100))}%)`
+      );
+    }
+    if (intent !== null && intent.state === "walking") {
+      const destination = labelOf(intent.destinationBuildingId);
+      reasonClauses.push(
+        destination === null ? "Walking" : `Walking to ${destination}`
+      );
+    } else if (
+      citizen.currentActivity !== null &&
+      citizen.currentActivity !== "idle"
+    ) {
+      reasonClauses.push(`Doing "${citizen.currentActivity}"`);
+    }
+
     return {
       dossier: {
         id: citizen.id,
@@ -189,6 +296,11 @@ export function createObservation(
         workLabel: labelOf(citizen.workBuildingId),
         position: { x: citizen.position.x, z: citizen.position.z },
         intentLabel,
+        needs: needViews(citizen),
+        reason:
+          reasonClauses.length === 0
+            ? "All needs satisfied"
+            : reasonClauses.join("; "),
       },
       decisions,
       bonds,
@@ -268,6 +380,8 @@ export function createObservation(
       scaleWorld.citizens.map((citizen) => ({
         id: citizen.id,
         name: citizen.name,
+        topNeedLabel: topNeedLabel(citizen),
+        activityLabel: activityLabel(citizen, sim.intentOf(citizen.id)),
       })),
     observeCitizen,
     noteSharedDestination,

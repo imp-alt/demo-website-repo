@@ -8,6 +8,7 @@ import {
   createInspectionSource,
   type InspectionContext,
   type InspectionSubject,
+  type PanelRow,
 } from "../../src/ui/inspection/index.js";
 
 const CONTEXT: InspectionContext = {
@@ -20,7 +21,7 @@ const CONTEXT: InspectionContext = {
 function sectionOf(
   subject: InspectionSubject,
   heading: string
-): { rows: { label: string; value: string }[]; emptyNote?: string } {
+): { rows: PanelRow[]; emptyNote?: string } {
   const model = buildInspectionPanel(subject, CONTEXT);
   const section = model.sections.find(
     (candidate) => candidate.heading === heading
@@ -91,6 +92,51 @@ describe("inspection source over a live world", () => {
   it("returns null for unknown ids", () => {
     expect(source.getCitizenState("citizen-nope")).toBeNull();
     expect(source.getBuildingState("building-nope")).toBeNull();
+  });
+
+  it("resolves a citizen's walk destination through a wired intent reader", () => {
+    const citizen = world.citizens[0];
+    expect(citizen).toBeDefined();
+    if (citizen === undefined) return;
+    const homeId = citizen.homeBuildingId;
+    expect(homeId).not.toBeNull();
+    if (homeId === null) return;
+
+    const wired = createInspectionSource({
+      citizens: world.citizens,
+      buildings: world.buildings,
+      history,
+      context: () => CONTEXT,
+      intentOf: (id) =>
+        id === citizen.id
+          ? { state: "walking", kind: "home", destinationBuildingId: homeId }
+          : { state: "idle", kind: null, destinationBuildingId: null },
+    });
+    const intent = wired.getCitizenIntent(citizen.id);
+    expect(intent?.state).toBe("walking");
+    expect(intent?.kind).toBe("home");
+    // The label comes from the mapped building entity, not a raw id.
+    expect(intent?.destinationLabel).toBe("House");
+    expect(wired.getCitizenIntent("citizen-nope")).toBeNull();
+
+    // An unmapped destination falls back to the bare id rather than vanishing.
+    const fallback = createInspectionSource({
+      citizens: world.citizens,
+      buildings: [],
+      history,
+      context: () => CONTEXT,
+      intentOf: () => ({
+        state: "walking",
+        kind: "errand",
+        destinationBuildingId: "ghost-building",
+      }),
+    });
+    expect(fallback.getCitizenIntent(citizen.id)?.destinationLabel).toBe(
+      "ghost-building"
+    );
+
+    // Without an intent reader wired, no intent is reported — never invented.
+    expect(source.getCitizenIntent(citizen.id)).toBeNull();
   });
 
   it("reads citizen history newest-first through the tracker", () => {
@@ -181,7 +227,72 @@ describe("inspection panel model", () => {
     expect(sectionOf(subject, "Needs").rows).toContainEqual({
       label: "Hunger",
       value: "0%",
+      fill: 0,
     });
+  });
+
+  it("lists all seven needs as bars in the canonical order", () => {
+    const subject: InspectionSubject = {
+      kind: "citizen",
+      state: citizenState({
+        needs: {
+          hunger: 0.4,
+          thirst: 0.65,
+          energy: 0.1,
+          hygiene: 0.2,
+          comfort: 0.05,
+          social: 0.3,
+          leisure: 0,
+        },
+      }),
+      history: [],
+    };
+    const rows = sectionOf(subject, "Needs").rows;
+    expect(rows.map((row) => row.label)).toEqual([
+      "Hunger",
+      "Thirst",
+      "Energy",
+      "Hygiene",
+      "Comfort",
+      "Social",
+      "Leisure",
+    ]);
+    expect(rows.map((row) => row.value)).toEqual([
+      "40%",
+      "65%",
+      "10%",
+      "20%",
+      "5%",
+      "30%",
+      "0%",
+    ]);
+    // Every row carries its bar fill so the panel can render live bars.
+    expect(rows.map((row) => row.fill)).toEqual([
+      0.4, 0.65, 0.1, 0.2, 0.05, 0.3, 0,
+    ]);
+  });
+
+  it("shows the heading while walking and folds it into the reason", () => {
+    const subject: InspectionSubject = {
+      kind: "citizen",
+      state: citizenState({
+        needs: { hunger: 0.4, thirst: 0.65, energy: 0.1 },
+      }),
+      history: [],
+      intent: {
+        state: "walking",
+        kind: "errand",
+        destinationBuildingId: "building-9-1-0",
+        destinationLabel: "Grocery",
+      },
+    };
+    expect(sectionOf(subject, "What").rows).toContainEqual({
+      label: "Heading",
+      value: "Grocery",
+    });
+    expect(sectionOf(subject, "Why").rows[0]?.value).toBe(
+      '"thirst" is the most pressing need (65%); heading to Grocery'
+    );
   });
 
   it("states an explicit empty note when history has no records", () => {

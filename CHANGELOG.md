@@ -10,6 +10,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Needs are now visible: the inspection panel renders all seven needs as
+  live bars beside their percentages and shows a walking citizen's heading,
+  while the Citizen Observatory dossier grows need bars and a plain-language
+  why-reason, and its roster lists every resident's most unmet need and
+  current activity, refreshed in place as the simulation runs.
+
 - Citizens now walk on sidewalks: pedestrians route along the sidewalk
   network beside roads, cross streets only at designated crossings, and step
   onto the roadway only where no sidewalk route reaches.
