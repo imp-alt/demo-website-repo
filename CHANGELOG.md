@@ -21,6 +21,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   left critical for a full day costs the citizen measurable energy and drives
   them to seek relief.
 
+- The world is now a region, not a single city: a dense Capital sits at the
+  centre of a shared map beside the town of Elmwood and the village of
+  Thornfield, each with its own districts sized to its tier, connected by
+  roads, and linked by residents who commute daily to workplaces in another
+  settlement.
 - The live city now renders as a real 3D landscape: an elevation mesh colored
   by biome — green plains, darker woods, rocky hills — a translucent river
   sheet catching the light, and thousands of instanced trees and rocks

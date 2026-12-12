@@ -5,8 +5,20 @@ import { assignBlocksToDistricts } from "../districts/partition.js";
 import {
   createFlatTerrain,
   generateTerrain,
+  createTerrainQueries,
   type TerrainData,
 } from "../terrain/index.js";
+import {
+  COUNTRYSIDE_DISTRICT_ID,
+  countrysideDistrict,
+  districtsForSettlement,
+} from "../settlements/profiles.js";
+import {
+  placeSettlements,
+  validateDefinitions,
+  type PlacedRegion,
+} from "../settlements/placement.js";
+import type { GeneratedSettlement } from "../settlements/types.js";
 import { createRng } from "./rng.js";
 import { generateRoadNetwork } from "./road-network.js";
 import {
@@ -21,6 +33,7 @@ import {
 } from "./placement.js";
 import type {
   BuildingPlacement,
+  DistrictDefinition,
   GeneratedBlock,
   GeneratedCity,
   GeneratedDistrict,
@@ -80,31 +93,124 @@ export function generateCity(
 
   const blockRows = grid.rows - 1;
   const blockCols = grid.columns - 1;
-  if (definition.districts.length > blockRows * blockCols) {
-    throw new Error(
-      `World definition "${definition.id}" declares more districts than the grid has blocks`
+
+  // A declared settlement list switches generation to regional mode: each
+  // settlement plants its own rectangle and its districts come from the tier
+  // profile; a definition without settlements keeps the single-list layout
+  // byte-for-byte.
+  const settlementsDeclared =
+    Array.isArray(definition.settlements) && definition.settlements.length > 0;
+
+  const districtList: DistrictDefinition[] = [];
+  let districtByBlock: number[];
+  /** Row-major per block; null outside settlements mode. */
+  let blockSettlementId: (string | undefined)[] | null = null;
+  let regions: PlacedRegion[] = [];
+
+  if (!settlementsDeclared) {
+    const legacyDistricts = definition.districts ?? [];
+    if (legacyDistricts.length > blockRows * blockCols) {
+      throw new Error(
+        `World definition "${definition.id}" declares more districts than the grid has blocks`
+      );
+    }
+    districtList.push(...legacyDistricts);
+    // Districts grow as contiguous regions of neighbouring blocks, so each
+    // one reads as a single neighbourhood on the map.
+    districtByBlock = assignBlocksToDistricts(
+      blockRows,
+      blockCols,
+      legacyDistricts.length,
+      rand
     );
+  } else {
+    const queries = createTerrainQueries(terrain);
+    regions = placeSettlements(seed, definition.settlements!, {
+      blockRows,
+      blockCols,
+      buildableAt: (row, col) =>
+        queries.isBuildable(
+          (lineX[col] + lineX[col + 1]) / 2,
+          (lineZ[row] + lineZ[row + 1]) / 2
+        ),
+    });
+    for (const region of regions) {
+      districtList.push(...districtsForSettlement(region.definition));
+    }
+    districtList.push(countrysideDistrict());
+
+    const districtIndexOf = new Map<string, number>();
+    for (let index = 0; index < districtList.length; index++) {
+      const id = districtList[index].id;
+      if (districtIndexOf.has(id)) {
+        throw new Error(
+          `World definition "${definition.id}" resolves duplicate district id "${id}" across its settlements`
+        );
+      }
+      districtIndexOf.set(id, index);
+    }
+    const countrysideIndex = districtIndexOf.get(COUNTRYSIDE_DISTRICT_ID);
+    if (countrysideIndex === undefined) {
+      throw new Error(
+        `World definition "${definition.id}" is missing the countryside district`
+      );
+    }
+
+    districtByBlock = new Array<number>(blockRows * blockCols).fill(
+      countrysideIndex
+    );
+    blockSettlementId = new Array<string | undefined>(
+      blockRows * blockCols
+    ).fill(undefined);
+
+    // Each settlement partitions its own rectangle with the same contiguous-
+    // growth rule the single-city path uses, drawn in declaration order.
+    for (const region of regions) {
+      const rows = region.rowEnd - region.rowStart + 1;
+      const cols = region.colEnd - region.colStart + 1;
+      const localDistricts = districtsForSettlement(region.definition);
+      if (localDistricts.length > rows * cols) {
+        throw new Error(
+          `Settlement "${region.definition.id}" has more districts (${String(
+            localDistricts.length
+          )}) than its region holds blocks (${String(rows * cols)})`
+        );
+      }
+      const localOwner = assignBlocksToDistricts(
+        rows,
+        cols,
+        localDistricts.length,
+        rand
+      );
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const index =
+            (region.rowStart + r) * blockCols + (region.colStart + c);
+          districtByBlock[index] = districtIndexOf.get(
+            localDistricts[localOwner[r * cols + c]].id
+          )!;
+          blockSettlementId[index] = region.definition.id;
+        }
+      }
+    }
   }
 
-  // Districts grow as contiguous regions of neighbouring blocks, so each
-  // one reads as a single neighbourhood on the map.
-  const districtByBlock = assignBlocksToDistricts(
-    blockRows,
-    blockCols,
-    definition.districts.length,
-    rand
-  );
+  const districtById = new Map<string, DistrictDefinition>();
+  for (const district of districtList) districtById.set(district.id, district);
+
   const blocksById = new Map<string, GeneratedBlock[]>();
   const blocks: GeneratedBlock[] = [];
   for (let r = 0; r < blockRows; r++) {
     for (let c = 0; c < blockCols; c++) {
-      const districtIndex = districtByBlock[r * blockCols + c];
-      const district = definition.districts[districtIndex];
+      const index = r * blockCols + c;
+      const district = districtList[districtByBlock[index]];
       const inset = grid.roadWidth / 2 + BLOCK_INSET;
+      const settlementId = blockSettlementId?.[index];
       const block: GeneratedBlock = {
         row: r,
         column: c,
         districtId: district.id,
+        ...(settlementId !== undefined ? { settlementId } : {}),
         minX: lineX[c] + inset,
         maxX: lineX[c + 1] - inset,
         minZ: lineZ[r] + inset,
@@ -121,7 +227,7 @@ export function generateCity(
   }
 
   const districts: GeneratedDistrict[] = [];
-  for (const district of definition.districts) {
+  for (const district of districtList) {
     const owned = blocksById.get(district.id);
     if (owned === undefined || owned.length === 0) continue;
     districts.push({
@@ -137,10 +243,11 @@ export function generateCity(
   const placedBoxes: GroundBox[] = [];
   const placedRecords: PlacementRecord[] = [];
   for (const block of blocks) {
-    const district = definition.districts.find(
-      (candidate) => candidate.id === block.districtId
-    );
+    const district = districtById.get(block.districtId);
     if (district === undefined) continue;
+    // Countryside stays genuinely empty: the jittered slot count below would
+    // otherwise sprinkle stray buildings through the land between settlements.
+    if (settlementsDeclared && block.settlementId === undefined) continue;
     const count = Math.max(0, district.buildingsPerBlock + rand.nextInt(-1, 2));
     for (let slot = 0; slot < count; slot++) {
       const type = rand.pick(district.buildingTypes);
@@ -193,6 +300,33 @@ export function generateCity(
     roadEdges,
     blocks,
     districts,
+    ...(settlementsDeclared
+      ? {
+          settlements: regions.map(
+            (region) =>
+              ({
+                id: region.definition.id,
+                type: region.definition.type,
+                name: region.definition.name,
+                populationTarget: region.definition.populationTarget,
+                blockRange: {
+                  minRow: region.rowStart,
+                  maxRow: region.rowEnd,
+                  minCol: region.colStart,
+                  maxCol: region.colEnd,
+                },
+                bounds: unionBounds(
+                  blocks.filter(
+                    (block) => block.settlementId === region.definition.id
+                  )
+                ),
+                districtIds: districtsForSettlement(region.definition).map(
+                  (district) => district.id
+                ),
+              }) satisfies GeneratedSettlement
+          ),
+        }
+      : {}),
     buildings,
     terrain,
   };
@@ -309,10 +443,16 @@ function validateDefinition(definition: WorldDefinition): void {
       `World definition "${definition.id}" requires jitterMax below half the blockSize`
     );
   }
-  if (!isNonEmptyArray(definition.districts)) {
+  if (
+    !settlementsDeclared(definition) &&
+    !isNonEmptyArray(definition.districts ?? [])
+  ) {
     throw new Error(
-      `World definition "${definition.id}" requires at least one district`
+      `World definition "${definition.id}" requires at least one district or a settlements list`
     );
+  }
+  if (settlementsDeclared(definition)) {
+    validateDefinitions(definition.settlements!);
   }
   if (
     definition.terrain !== undefined &&
@@ -326,7 +466,7 @@ function validateDefinition(definition: WorldDefinition): void {
     );
   }
   const seen = new Set<string>();
-  for (const district of definition.districts) {
+  for (const district of definition.districts ?? []) {
     if (typeof district.id !== "string" || district.id.length === 0) {
       throw new Error(
         `World definition "${definition.id}" has a district without an id`
@@ -368,6 +508,13 @@ function validateDefinition(definition: WorldDefinition): void {
 
 function isPositive(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value > 0;
+}
+
+/** True when the definition declares a usable multi-settlement list. */
+function settlementsDeclared(definition: WorldDefinition): boolean {
+  return (
+    Array.isArray(definition.settlements) && definition.settlements.length > 0
+  );
 }
 
 /** Runtime guard for untyped JSON input; does not narrow the caller's type. */

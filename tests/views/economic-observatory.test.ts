@@ -143,6 +143,7 @@ describe("economic observatory read model", () => {
       "warehouse",
       "grocery",
       "restaurant",
+      "farm",
     ]);
     const expectedWorkplaces = world.scaleWorld.city.buildings.filter(
       (placement) => workplaceTypes.has(placement.type)

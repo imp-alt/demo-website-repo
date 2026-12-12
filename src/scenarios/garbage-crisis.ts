@@ -12,8 +12,11 @@ const TICK_BUDGET = 120;
 const SAMPLE_INTERVAL_TICKS = 10;
 const CLEANUP_AT_TICK = 60;
 
-/** Units dumped into every container when the crisis opens. */
-const DEPOSIT_UNITS_PER_CONTAINER = 1;
+/** Units dumped into every container when the crisis opens. Scaled so a
+ * regional world's small outlying districts still register visible decay:
+ * the citywide metric averages every district, and sparse outskirts carry
+ * few containers per district. */
+const DEPOSIT_UNITS_PER_CONTAINER = 3;
 
 /** The district carrying the least cleanliness right now. */
 function worstDistrict(

@@ -37,6 +37,8 @@ const FOOTPRINTS: Readonly<Record<string, Footprint>> = {
   // Depot and utility-office variants differ; keep the larger envelope so
   // whichever variant lands still clears its neighbours.
   municipal: { width: 15, depth: 10 },
+  // Village barnyard: wider than a house, shallower than a warehouse.
+  farm: { width: 10, depth: 8 },
 };
 
 /**

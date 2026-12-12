@@ -12,6 +12,7 @@ const WORKPLACE_TYPES: readonly string[] = [
   "warehouse",
   "grocery",
   "restaurant",
+  "farm",
 ];
 
 // Kinds that sit on the material side of the economy: they produce, store,

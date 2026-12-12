@@ -2,6 +2,10 @@ import type { Position } from "../../core/types/index.js";
 import type { NavEdge, NavNode } from "../../nav/types.js";
 import type { TerrainData } from "../terrain/types.js";
 import type { DistrictKind } from "../districts/types.js";
+import type {
+  GeneratedSettlement,
+  SettlementDefinition,
+} from "../settlements/types.js";
 
 /**
  * Terrain style a definition asks for. Absent means `flatlands`, so
@@ -40,8 +44,18 @@ export interface WorldDefinition {
     /** Maximum seeded displacement of a road line, keeping grids organic. */
     readonly jitterMax: number;
   };
-  /** Districts that blocks are assigned to, in definition order. */
-  readonly districts: readonly DistrictDefinition[];
+  /**
+   * Districts that blocks are assigned to, in definition order. A multi-
+   * settlement definition leaves this out: its districts come from each
+   * settlement's density profile instead.
+   */
+  readonly districts?: readonly DistrictDefinition[];
+  /**
+   * Settlements sharing one map. When present and non-empty, generation
+   * plants each settlement's region and derives districts per settlement;
+   * when absent, the single-district-list layout above is used unchanged.
+   */
+  readonly settlements?: readonly SettlementDefinition[];
   /** Terrain style; absent or "flatlands" keeps the flat classic world. */
   readonly terrain?: TerrainDefinition;
 }
@@ -66,6 +80,11 @@ export interface GeneratedBlock {
   readonly column: number;
   /** The district this block belongs to. */
   readonly districtId: string;
+  /**
+   * Settlement owning this block; absent on a single-city world or on
+   * countryside blocks a multi-settlement world leaves unclaimed.
+   */
+  readonly settlementId?: string;
   /** Block interior bounds after excluding the surrounding road corridors. */
   readonly minX: number;
   readonly maxX: number;
@@ -126,6 +145,11 @@ export interface GeneratedCity {
   readonly blocks: readonly GeneratedBlock[];
   /** Districts present in this city, in definition order. */
   readonly districts: readonly GeneratedDistrict[];
+  /**
+   * Settlements materialised on this map, in declaration order; absent on a
+   * single-city world generated from a plain district list.
+   */
+  readonly settlements?: readonly GeneratedSettlement[];
   /** Building placements, ordered by block then by slot within the block. */
   readonly buildings: readonly BuildingPlacement[];
   /**
