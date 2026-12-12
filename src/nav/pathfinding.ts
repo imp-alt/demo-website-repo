@@ -1,4 +1,4 @@
-import type { NavGraph, NavNode, Position } from "./types.js";
+import type { NavEdgeKind, NavGraph, NavNode, Position } from "./types.js";
 
 /**
  * Euclidean distance between two positions.
@@ -10,7 +10,7 @@ function distance(a: Position, b: Position): number {
   return Math.sqrt(dx * dx + dy * dy + dz * dz);
 }
 
-/** Internal cache for computed paths, keyed by "startId:endId". */
+/** Internal cache for computed paths, keyed by "[scope|]startId:endId". */
 const pathCache = new Map<string, string[] | null>();
 
 /**
@@ -20,9 +20,24 @@ export function clearPathCache(): void {
   pathCache.clear();
 }
 
+/** Options that change how a route is costed or cached. */
+export interface FindPathOptions {
+  /**
+   * Traversal-cost multiplier per edge kind, applied to the edge length.
+   * Values below 1 would break heuristic admissibility; cost hooks must
+   * return at least 1 for every kind they touch. Default: plain distance.
+   */
+  edgeCost?: (kind: NavEdgeKind) => number;
+  /**
+   * Namespace for the path cache. Routes computed under different scopes
+   * must never share cache entries, because their costs differ.
+   */
+  cacheScope?: string;
+}
+
 /**
  * Finds the shortest path between two nodes using A* with a Euclidean
- * heuristic. Results are cached by "startId:endId" key.
+ * heuristic. Results are cached by "[cacheScope|]startId:endId" key.
  *
  * Returns an array of node IDs representing the path (inclusive of start
  * and end), or null if no path exists or a node is missing.
@@ -30,15 +45,18 @@ export function clearPathCache(): void {
 export function findPath(
   graph: NavGraph,
   startNodeId: string,
-  endNodeId: string
+  endNodeId: string,
+  options?: FindPathOptions
 ): string[] | null {
-  const cacheKey = `${startNodeId}:${endNodeId}`;
+  const prefix =
+    options?.cacheScope !== undefined ? `${options.cacheScope}|` : "";
+  const cacheKey = `${prefix}${startNodeId}:${endNodeId}`;
   const cached = pathCache.get(cacheKey);
   if (cached !== undefined) {
     return cached;
   }
 
-  const result = computeAStar(graph, startNodeId, endNodeId);
+  const result = computeAStar(graph, startNodeId, endNodeId, options?.edgeCost);
   pathCache.set(cacheKey, result);
   return result;
 }
@@ -67,11 +85,14 @@ export function findNearestNode(
 
 /**
  * Core A* implementation. Not exported; called by findPath which handles caching.
+ * `edgeCost` multiplies each edge's traversal cost by its kind's weight; the
+ * Euclidean heuristic stays admissible while weights are >= 1.
  */
 function computeAStar(
   graph: NavGraph,
   startNodeId: string,
-  endNodeId: string
+  endNodeId: string,
+  edgeCost?: (kind: NavEdgeKind) => number
 ): string[] | null {
   const nodeMap = new Map<string, NavNode>();
   for (const node of graph.nodes) {
@@ -82,13 +103,16 @@ function computeAStar(
     return null;
   }
 
-  // Build adjacency map (bidirectional).
-  const adjacency = new Map<string, string[]>();
+  // Build adjacency map (bidirectional), carrying each edge's kind so the
+  // caller's cost hook can weight road classes differently from walk kinds.
+  const adjacency = new Map<string, { to: string; kind: NavEdgeKind }[]>();
+  const addAdjacency = (from: string, to: string, kind: NavEdgeKind): void => {
+    if (!adjacency.has(from)) adjacency.set(from, []);
+    adjacency.get(from)!.push({ to, kind });
+  };
   for (const edge of graph.edges) {
-    if (!adjacency.has(edge.from)) adjacency.set(edge.from, []);
-    if (!adjacency.has(edge.to)) adjacency.set(edge.to, []);
-    adjacency.get(edge.from)!.push(edge.to);
-    adjacency.get(edge.to)!.push(edge.from);
+    addAdjacency(edge.from, edge.to, edge.kind);
+    addAdjacency(edge.to, edge.from, edge.kind);
   }
 
   const startNode = nodeMap.get(startNodeId)!;
@@ -128,11 +152,13 @@ function computeAStar(
     const currentNode = nodeMap.get(current)!;
 
     const neighbors = adjacency.get(current) ?? [];
-    for (const neighborId of neighbors) {
+    for (const { to: neighborId, kind } of neighbors) {
       const neighborNode = nodeMap.get(neighborId)!;
-      const tentativeG =
-        (gScore.get(current) ?? Infinity) +
-        distance(currentNode.position, neighborNode.position);
+      const stepCost =
+        distance(currentNode.position, neighborNode.position) *
+        (edgeCost !== undefined ? edgeCost(kind) : 1);
+
+      const tentativeG = (gScore.get(current) ?? Infinity) + stepCost;
 
       if (tentativeG < (gScore.get(neighborId) ?? Infinity)) {
         cameFrom.set(neighborId, current);

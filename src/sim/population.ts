@@ -1,6 +1,7 @@
 import type { Building, Citizen, Position } from "../core/types/index.js";
 import type { NavGraph, NavNode } from "../nav/types.js";
-import { findNearestNode, findPath } from "../nav/pathfinding.js";
+import { findNearestNode } from "../nav/pathfinding.js";
+import { findPedestrianPath } from "../nav/pedestrian.js";
 import { generateCity, toNavGraph } from "../world/generation/generate.js";
 import { createRng, type Rng } from "../world/generation/rng.js";
 import type {
@@ -1016,7 +1017,7 @@ export class PopulationSim {
     if (startNode === null || startNode === targetNode) {
       return false;
     }
-    const path = findPath(this.graph, startNode, targetNode);
+    const path = findPedestrianPath(this.graph, startNode, targetNode);
     if (path === null || path.length < 2) {
       return false;
     }

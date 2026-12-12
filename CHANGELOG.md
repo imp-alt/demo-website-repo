@@ -10,6 +10,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Citizens now walk on sidewalks: pedestrians route along the sidewalk
+  network beside roads, cross streets only at designated crossings, and step
+  onto the roadway only where no sidewalk route reaches.
+
 - Citizens now live out varied daily routines shaped by personality and the
   clock: mornings turn work-bound, midday fills with meals and errands,
   evenings lean toward leisure before people drift home, and the small hours

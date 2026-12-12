@@ -1,6 +1,7 @@
 import type { Citizen, Position } from "../core/types/index.js";
 import type { NavGraph, NavNode } from "../nav/types.js";
-import { findPath, findNearestNode } from "../nav/pathfinding.js";
+import { findNearestNode } from "../nav/pathfinding.js";
+import { findPedestrianPath } from "../nav/pedestrian.js";
 import type { MovementState } from "./movement-types.js";
 import { WALK_SPEED } from "./movement-types.js";
 
@@ -166,7 +167,7 @@ function initMovementState(
 
   if (startNodeId === endNodeId) return null;
 
-  const path = findPath(graph, startNodeId, endNodeId);
+  const path = findPedestrianPath(graph, startNodeId, endNodeId);
   if (!path || path.length < 2) return null;
 
   return {
