@@ -15,6 +15,9 @@ import { createHouse } from "../../buildings/house.js";
 import { createMedical } from "../../buildings/medical.js";
 import { createMunicipalBuilding } from "../../buildings/municipal.js";
 import { createOffice } from "../../buildings/office.js";
+import { createMonument } from "../../buildings/monument.js";
+import { createFerrisWheel } from "../../buildings/ferris-wheel.js";
+import { createZoo } from "../../buildings/zoo.js";
 import { createRecreationFacility } from "../../buildings/recreation.js";
 import { createRestaurant } from "../../buildings/restaurant.js";
 import { createSchool } from "../../buildings/school.js";
@@ -228,6 +231,21 @@ function buildEntity(
     case "recreation":
       return {
         entity: createRecreationFacility(id, position, 80, visualSeed),
+        isWorkplace: false,
+      };
+    case "monument":
+      return {
+        entity: createMonument(id, position, 30, visualSeed),
+        isWorkplace: false,
+      };
+    case "ferris-wheel":
+      return {
+        entity: createFerrisWheel(id, position, 60, visualSeed),
+        isWorkplace: false,
+      };
+    case "zoo":
+      return {
+        entity: createZoo(id, position, 240, visualSeed),
         isWorkplace: false,
       };
     case "waste":

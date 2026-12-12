@@ -10,6 +10,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Settlements now have landmarks: varied monuments, ferris wheels, and zoos
+  rise across cities and towns and citizens visit them as leisure
+  destinations. The ferris wheel and zoo keep operating hours inside their
+  park district's opening times, staying shut overnight.
+
 - Needs are now visible: the inspection panel renders all seven needs as
   live bars beside their percentages and shows a walking citizen's heading,
   while the Citizen Observatory dossier grows need bars and a plain-language

@@ -39,6 +39,10 @@ const FOOTPRINTS: Readonly<Record<string, Footprint>> = {
   municipal: { width: 15, depth: 10 },
   // Village barnyard: wider than a house, shallower than a warehouse.
   farm: { width: 10, depth: 8 },
+  // Landmarks: plaza pad, fairground apron, and animal grounds.
+  monument: { width: 8, depth: 8 },
+  "ferris-wheel": { width: 12, depth: 8 },
+  zoo: { width: 14, depth: 9 },
 };
 
 /**
@@ -58,9 +62,13 @@ export const MIN_INSTITUTION_SEPARATION = 48;
  * Per-kind cap on how many copies one generated city may hold. Medical care
  * is unique per settlement by default; raising a cap here is what lets a
  * definition allow more, and the separation rule then applies to the extras.
+ * Marquee landmarks (ferris wheel, zoo) are city-scale anchors, so one copy
+ * each keeps them special; monuments stay uncapped as small character.
  */
 const INSTITUTION_LIMITS: Readonly<Record<string, number>> = {
   medical: 1,
+  "ferris-wheel": 1,
+  zoo: 1,
 };
 
 /** Returns the ground footprint of a building kind, falling back safely. */

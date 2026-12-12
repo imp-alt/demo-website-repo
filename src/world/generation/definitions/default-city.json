@@ -34,7 +34,7 @@
     {
       "id": "green-quarter",
       "kind": "park",
-      "buildingTypes": ["recreation"],
+      "buildingTypes": ["recreation", "monument"],
       "buildingsPerBlock": 1
     },
     {
