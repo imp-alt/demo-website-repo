@@ -50,7 +50,11 @@ import { roadSegmentKey } from "../../sim/traffic/index.js";
 import { isRoadEdgeKind } from "../../nav/types.js";
 import { headingYaw } from "../../render/animation/index.js";
 import type { Position } from "../../core/types/index.js";
-import { buildSceneContent, VEHICLE_MESH_Y_OFFSET } from "./scene-content.js";
+import {
+  buildSceneContent,
+  VEHICLE_MESH_Y_OFFSET,
+  TRAIN_MESH_Y_OFFSET,
+} from "./scene-content.js";
 
 // The ground spans the generated city plus a margin beyond the outer ring.
 const GROUND_MARGIN = 80;
@@ -139,9 +143,16 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
     includeGroundBox: false,
   });
 
-  // Roads, furniture, vegetation, buildings, vehicles, buses, and crowd.
-  const { buildingsGroup, crowd, vehicleMeshes, busMeshes, terrain, heightAt } =
-    buildSceneContent(objects.scene, world, { groundSide: groundExtent });
+  // Roads, furniture, vegetation, buildings, vehicles, buses, trains, and crowd.
+  const {
+    buildingsGroup,
+    crowd,
+    vehicleMeshes,
+    busMeshes,
+    trainMeshes,
+    terrain,
+    heightAt,
+  } = buildSceneContent(objects.scene, world, { groundSide: groundExtent });
 
   // --- Adaptive detail ----------------------------------------------------------
   // The crowd draws through one instanced batch gated by distance band,
@@ -759,6 +770,21 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
       mesh.position.set(
         position.x,
         position.y + VEHICLE_MESH_Y_OFFSET + heightAt(position.x, position.z),
+        position.z
+      );
+      faceTowardsLastSample(id, mesh, position);
+    }
+
+    // Sync train meshes the same way, from the rail system's interpolated
+    // positions; trains ride their track polylines, not the road network.
+    for (const [id, mesh] of trainMeshes) {
+      const position = world.railSystem.renderPosition(id, vehicleAlpha);
+      if (!position) {
+        continue;
+      }
+      mesh.position.set(
+        position.x,
+        position.y + TRAIN_MESH_Y_OFFSET + heightAt(position.x, position.z),
         position.z
       );
       faceTowardsLastSample(id, mesh, position);

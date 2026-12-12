@@ -306,6 +306,10 @@ export function generateCity(
       placedRecords,
       rand
     );
+    // One station per settlement anchors the rail network (W10). It runs on
+    // its own labelled RNG stream, so neither the shared layout stream nor
+    // another settlement's station can drift because of it.
+    plantStations(seed, regions, blocks, buildings, placedBoxes, placedRecords);
   }
 
   return {
@@ -403,6 +407,45 @@ function plantOneLandmark(
   placedRecords: PlacementRecord[],
   rand: Rng
 ): boolean {
+  const slot = findFreeSlot(type, region, blocks, placedBoxes, rand);
+  if (slot === null) {
+    return false;
+  }
+  placedBoxes.push(footprintBox(slot.spot, type, slot.orientation));
+  placedRecords.push({
+    type,
+    x: slot.spot.x,
+    z: slot.spot.z,
+    blockRow: slot.block.row,
+    blockColumn: slot.block.column,
+  });
+  buildings.push({
+    id: `landmark-${region.definition.id}-${type}`,
+    type,
+    position: { x: slot.spot.x, y: 0, z: slot.spot.z },
+    orientation: slot.orientation,
+    districtId: slot.block.districtId,
+  });
+  return true;
+}
+
+/**
+ * Finds the first free footprint slot inside one settlement's blocks, drawing
+ * candidate positions from `rand` in block, edge, and attempt order. Returns
+ * null when nothing fits — skipping rather than overlapping keeps the
+ * invariant both callers share.
+ */
+function findFreeSlot(
+  type: string,
+  region: PlacedRegion,
+  blocks: readonly GeneratedBlock[],
+  placedBoxes: GroundBox[],
+  rand: Rng
+): {
+  block: GeneratedBlock;
+  spot: { x: number; z: number };
+  orientation: number;
+} | null {
   const footprint = buildingFootprint(type);
   for (const block of blocks) {
     if (block.settlementId !== region.definition.id) {
@@ -422,26 +465,49 @@ function plantOneLandmark(
         if (placedBoxes.some((taken) => footprintsOverlap(box, taken))) {
           continue;
         }
-        placedBoxes.push(box);
-        placedRecords.push({
-          type,
-          x: spot.x,
-          z: spot.z,
-          blockRow: block.row,
-          blockColumn: block.column,
-        });
-        buildings.push({
-          id: `landmark-${region.definition.id}-${type}`,
-          type,
-          position: { x: spot.x, y: 0, z: spot.z },
-          orientation,
-          districtId: block.districtId,
-        });
-        return true;
+        return { block, spot, orientation };
       }
     }
   }
-  return false;
+  return null;
+}
+
+/**
+ * Plants exactly one station per settlement: the anchor the rail subsystem
+ * builds its stations and lines over. Runs after landmarks on a dedicated
+ * labelled stream; a settlement with no free slot is skipped deterministically
+ * rather than overlapped.
+ */
+function plantStations(
+  seed: number,
+  regions: readonly PlacedRegion[],
+  blocks: readonly GeneratedBlock[],
+  buildings: BuildingPlacement[],
+  placedBoxes: GroundBox[],
+  placedRecords: PlacementRecord[]
+): void {
+  const rand = createRng(seed, "stations");
+  for (const region of regions) {
+    const slot = findFreeSlot("station", region, blocks, placedBoxes, rand);
+    if (slot === null) {
+      continue;
+    }
+    placedBoxes.push(footprintBox(slot.spot, "station", slot.orientation));
+    placedRecords.push({
+      type: "station",
+      x: slot.spot.x,
+      z: slot.spot.z,
+      blockRow: slot.block.row,
+      blockColumn: slot.block.column,
+    });
+    buildings.push({
+      id: `station-${region.definition.id}`,
+      type: "station",
+      position: { x: slot.spot.x, y: 0, z: slot.spot.z },
+      orientation: slot.orientation,
+      districtId: slot.block.districtId,
+    });
+  }
 }
 
 /**

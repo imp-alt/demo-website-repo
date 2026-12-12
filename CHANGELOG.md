@@ -10,6 +10,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Trains now run between settlements: every settlement grows a railway
+  station, rail lines connect them with track routed around impassable
+  terrain, and scheduled trains depart on a fixed headway at speeds above
+  the road shuttles, carrying passengers who board and alight within each
+  train's capacity.
+
 - Merchant trucks now run between settlements: each settlement tracks its
   demand and stock for every good with prices that respond to scarcity,
   profit-gated routes dispatch trucks that load surplus at one end, sell where

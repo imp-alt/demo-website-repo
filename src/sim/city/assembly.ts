@@ -22,6 +22,7 @@ import { createRecreationFacility } from "../../buildings/recreation.js";
 import { createRestaurant } from "../../buildings/restaurant.js";
 import { createSchool } from "../../buildings/school.js";
 import { createTransitFacility } from "../../buildings/transit.js";
+import { createStation } from "../../buildings/station.js";
 import { createWasteFacility } from "../../buildings/waste.js";
 import { createWarehouse } from "../../buildings/warehouse.js";
 import { createCitizen } from "../citizen.js";
@@ -263,6 +264,11 @@ function buildEntity(
           [],
           visualSeed
         ),
+        isWorkplace: false,
+      };
+    case "station":
+      return {
+        entity: createStation(id, position, visualSeed),
         isWorkplace: false,
       };
     case "municipal":

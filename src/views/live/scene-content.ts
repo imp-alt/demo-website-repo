@@ -5,8 +5,10 @@ import type { RoadLayout } from "../../world/roads-types.js";
 import type { BuildingPlacement } from "../../world/generation/types.js";
 import {
   ACCENT_LIGHT,
+  ACCENT_MEDICAL,
   ACCENT_SIGN,
   ACCENT_WINDOW,
+  ROAD_SURFACE,
   VEGETATION_FOLIAGE,
 } from "../../render/palette.js";
 import { CitizenCrowdRenderer } from "../../render/crowd.js";
@@ -26,6 +28,10 @@ import { buildRoadNetwork } from "../../world/roads.js";
 export const VEHICLE_BODY_HEIGHT = 1.4;
 /** Rest above the road surface. */
 export const VEHICLE_MESH_Y_OFFSET = VEHICLE_BODY_HEIGHT / 2 + 0.06;
+/** Body height of the train box; taller than every road vehicle. */
+export const TRAIN_BODY_HEIGHT = 1.9;
+/** Rest above the rail bed for train meshes. */
+export const TRAIN_MESH_Y_OFFSET = TRAIN_BODY_HEIGHT / 2 + 0.06;
 
 // Furniture and vegetation seeds are fixed constants of the scene, not of
 // the world seed: the same city always renders the same streetscape.
@@ -53,6 +59,8 @@ export interface SceneContent {
   readonly vehicleMeshes: ReadonlyMap<string, THREE.Mesh>;
   /** One mesh per registered bus, keyed by bus id. */
   readonly busMeshes: ReadonlyMap<string, THREE.Mesh>;
+  /** One mesh per registered train, keyed by train id. */
+  readonly trainMeshes: ReadonlyMap<string, THREE.Mesh>;
   /** Handles to the terrain layer; the owning view disposes them on destroy. */
   readonly terrain: TerrainHandles;
   /** Terrain elevation at a world position; datum outside the generated map. */
@@ -198,6 +206,75 @@ export function buildSceneContent(
     busMeshes.set(id, mesh);
   }
 
+  // Rail network: one low ballast strip per track segment along every line,
+  // lifted onto the landscape like the roads. Lines exist only where
+  // settlements grew stations, so smaller cities register nothing here.
+  const railGroup = new THREE.Group();
+  railGroup.name = "rail-network";
+  const ballastMaterial = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(ROAD_SURFACE).multiplyScalar(0.75).getHex(),
+    roughness: 0.95,
+    metalness: 0.0,
+  });
+  for (const lineId of world.railSystem.listLineIds()) {
+    const line = world.railSystem.lineOf(lineId);
+    if (!line?.legPaths) {
+      continue;
+    }
+    for (const leg of line.legPaths) {
+      for (let i = 0; i + 1 < leg.length; i++) {
+        const a = leg[i];
+        const b = leg[i + 1];
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        const length = Math.hypot(dx, dz);
+        if (length === 0) {
+          continue;
+        }
+        const segment = new THREE.Mesh(
+          new THREE.BoxGeometry(2.4, 0.14, length + 0.4),
+          ballastMaterial
+        );
+        segment.name = `rail-${lineId}-${i}`;
+        // Local +Z is the facing axis, so the yaw aligns the strip with the
+        // track direction.
+        segment.rotation.y = Math.atan2(dx, dz);
+        segment.position.set((a.x + b.x) / 2, 0.07, (a.z + b.z) / 2);
+        segment.receiveShadow = true;
+        railGroup.add(segment);
+      }
+    }
+  }
+  scene.add(railGroup);
+  liftToTerrain(railGroup, queries.heightAt);
+
+  // One mesh per registered train: longer than any road vehicle and wearing
+  // the red accent no other fleet uses, with a dark roof strip for the
+  // silhouette. The frame loop syncs positions from the rail system.
+  const trainBodyGeometry = new THREE.BoxGeometry(2.2, TRAIN_BODY_HEIGHT, 5.6);
+  const trainBodyMaterial = new THREE.MeshStandardMaterial({
+    color: ACCENT_MEDICAL,
+    roughness: 0.55,
+    metalness: 0.05,
+  });
+  const trainRoofGeometry = new THREE.BoxGeometry(2.4, 0.25, 5.8);
+  const trainRoofMaterial = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(ROAD_SURFACE).multiplyScalar(0.55).getHex(),
+    roughness: 0.8,
+    metalness: 0.1,
+  });
+  const trainMeshes = new Map<string, THREE.Mesh>();
+  for (const id of world.railSystem.listTrainIds()) {
+    const mesh = new THREE.Mesh(trainBodyGeometry, trainBodyMaterial);
+    mesh.castShadow = true;
+    const roof = new THREE.Mesh(trainRoofGeometry, trainRoofMaterial);
+    roof.position.set(0, TRAIN_BODY_HEIGHT / 2 + 0.125, 0);
+    roof.castShadow = true;
+    mesh.add(roof);
+    scene.add(mesh);
+    trainMeshes.set(id, mesh);
+  }
+
   const crowd = new CitizenCrowdRenderer(scene, world.scaleWorld.citizens, {
     elevationAt: queries.heightAt,
   });
@@ -207,6 +284,7 @@ export function buildSceneContent(
     crowd,
     vehicleMeshes,
     busMeshes,
+    trainMeshes,
     terrain,
     heightAt: queries.heightAt,
   };

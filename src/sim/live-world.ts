@@ -8,9 +8,12 @@ import {
   type ScaleCityWorld,
 } from "./population.js";
 import { buildSettlementLinks } from "../world/settlements/links.js";
+import { createTerrainQueries } from "../world/terrain/index.js";
+import type { BuildingPlacement } from "../world/generation/types.js";
 import { TrafficSystem } from "./traffic/index.js";
 import { TradeSystem } from "./trade/index.js";
 import { TransitSystem } from "./transit/index.js";
+import { RailSystem, buildRailPaths } from "./rail/index.js";
 import { VehicleSystem } from "./vehicles/index.js";
 import { WasteStorageSystem } from "./waste/storage/index.js";
 import { CleanlinessSystem } from "./environment/cleanliness/index.js";
@@ -24,6 +27,19 @@ import { CITY_WALK_SPEED } from "./movement-types.js";
  * the generated-city walk speed (CITY_WALK_SPEED) so road trips stay quicker
  * than foot trips without dominating the frame; buses run at 1.5×. */
 export const VEHICLE_SPEED = 30;
+
+/**
+ * Train speed in world units per simulated second. The rail backbone runs
+ * well above the road shuttles and buses, which is what makes cross-
+ * settlement trips faster by train than by road.
+ */
+export const TRAIN_SPEED = VEHICLE_SPEED * 2.5;
+
+/** Seconds between scheduled departures of consecutive trains on one line. */
+export const TRAIN_HEADWAY_SECONDS = 40;
+
+/** Riders one train carries; a full train skips boarding until space frees. */
+export const TRAIN_CAPACITY = 48;
 
 /**
  * Time model — docs/simulation-model.md owns the prose. At 1× speed the
@@ -131,6 +147,12 @@ export interface LiveWorld {
   readonly tradeSystem: TradeSystem;
   /** Buses looping the transit route between the city's transport stops. */
   readonly transitSystem: TransitSystem;
+  /**
+   * Scheduled trains over the settlement stations: rail lines bent around
+   * impassable terrain, headway-spaced departures, and capacity-limited
+   * boarding. Inert in worlds without generated station placements.
+   */
+  readonly railSystem: RailSystem;
   /** Per-segment congestion; the traffic overlay reads its segment states. */
   readonly trafficSystem: TrafficSystem;
   /** Per-building waste storage containers registered for the city. */
@@ -153,8 +175,8 @@ export interface LiveWorld {
    * citizen stepping with needs accumulation and the daily-rhythm schedule
    * fed the current hour, traffic hour feed, vehicle advance with arrival
    * turnaround, merchant arrival settlement and profit-gated dispatch, then
-   * transit advance and the cleanliness and utility systems whose state the
-   * simulation overlays read. Callers register this on the
+   * transit and rail advance and the cleanliness and utility systems whose
+   * state the simulation overlays read. Callers register this on the
    * clock.
    */
   stepTick(tick: number, hourOfDay: number, cameraPosition: Position): void;
@@ -222,6 +244,9 @@ export function createLiveWorld(options: CreateLiveWorldOptions): LiveWorld {
     ["vehicle-waste", endpointA.position],
   ]);
 
+  const settlements = scaleWorld.city.settlements ?? [];
+  const settlementLinks = buildSettlementLinks(scaleWorld.city);
+
   // Inter-settlement trade: one market per settlement seeded with demand
   // proportional to its population target, farm placements feeding their
   // settlement's food supply, and a merchant fleet registered up front so
@@ -229,10 +254,9 @@ export function createLiveWorld(options: CreateLiveWorldOptions): LiveWorld {
   // leave the system inert: no markets, no candidates, no dispatches.
   const tradeSystem = new TradeSystem({
     vehicleSystem,
-    links: buildSettlementLinks(scaleWorld.city),
+    links: settlementLinks,
     maxMerchants: MERCHANT_FLEET_SIZE,
   });
-  const settlements = scaleWorld.city.settlements ?? [];
   if (settlements.length >= 2) {
     for (const settlement of settlements) {
       tradeSystem.registerSettlement(settlement.id, {
@@ -298,6 +322,56 @@ export function createLiveWorld(options: CreateLiveWorldOptions): LiveWorld {
     transitSystem.registerBus("bus-1", "city", {
       speed: VEHICLE_SPEED * 1.5,
       capacity: 12,
+    });
+  }
+
+  // Rail: the generated station placements anchor one line per settlement
+  // link, with terrain passability bending each leg around impassable cells.
+  // Two trains per line start at half-headway offsets, so departures read as
+  // a regular schedule; trains shuttle the line back and forth at TRAIN_SPEED.
+  // Worlds without two station placements leave the system inert.
+  const railSystem = new RailSystem();
+  const terrainQueries = createTerrainQueries(scaleWorld.city.terrain);
+  const stationBySettlement = new Map<string, BuildingPlacement>();
+  for (const placement of scaleWorld.city.buildings) {
+    if (placement.type !== "station") {
+      continue;
+    }
+    railSystem.defineStation({
+      id: placement.id,
+      position: placement.position,
+    });
+    const home = settlements.find((settlement) =>
+      settlement.districtIds.includes(placement.districtId)
+    );
+    if (home) {
+      stationBySettlement.set(home.id, placement);
+    }
+  }
+  for (const link of settlementLinks) {
+    const stationA = stationBySettlement.get(link.fromId);
+    const stationB = stationBySettlement.get(link.toId);
+    if (!stationA || !stationB) {
+      continue;
+    }
+    const [legPath] = buildRailPaths([stationA.position, stationB.position], {
+      isPassable: (x, z) => terrainQueries.isWalkable(x, z),
+    });
+    const lineId = `rail-${link.fromId}-${link.toId}`;
+    railSystem.defineLine({
+      lineId,
+      stationIds: [stationA.id, stationB.id],
+      legPaths: [legPath],
+    });
+    railSystem.registerTrain(`train-${lineId}-a`, lineId, {
+      speed: TRAIN_SPEED,
+      capacity: TRAIN_CAPACITY,
+      firstDepartureAt: 0,
+    });
+    railSystem.registerTrain(`train-${lineId}-b`, lineId, {
+      speed: TRAIN_SPEED,
+      capacity: TRAIN_CAPACITY,
+      firstDepartureAt: TRAIN_HEADWAY_SECONDS / 2,
     });
   }
 
@@ -397,6 +471,9 @@ export function createLiveWorld(options: CreateLiveWorldOptions): LiveWorld {
     // Move the transit buses along their route, alight and board riders,
     // and send each arriving bus toward its next stop.
     transitSystem.advance(tickSeconds);
+    // Run the scheduled trains: headway departures, arrivals alighting and
+    // boarding riders up to each train's capacity.
+    railSystem.advance(tickSeconds);
     // Advance the systems whose state the simulation overlays read.
     cleanlinessSystem.advance(tickSeconds);
     utilityNetwork.advance(tickSeconds);
@@ -410,6 +487,7 @@ export function createLiveWorld(options: CreateLiveWorldOptions): LiveWorld {
     vehicleSystem,
     tradeSystem,
     transitSystem,
+    railSystem,
     trafficSystem,
     wasteStorageSystem,
     cleanlinessSystem,

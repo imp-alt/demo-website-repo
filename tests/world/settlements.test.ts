@@ -103,7 +103,8 @@ describe("multi-settlement world generation", () => {
       byType.set(settlement.type, settlement);
     }
 
-    // Village: a handful of houses plus farmland — nothing else.
+    // Village: a handful of houses plus farmland — plus the one rail
+    // station the generator plants to anchor the settlement.
     const village = byType.get("village")!;
     expect(kindsOf(village).sort()).toEqual(["industrial", "residential"]);
     const villageBuildings = city.buildings.filter((b) =>
@@ -111,8 +112,13 @@ describe("multi-settlement world generation", () => {
     );
     expect(villageBuildings.some((b) => b.type === "farm")).toBe(true);
     expect(
-      villageBuildings.every((b) => b.type === "house" || b.type === "farm")
+      villageBuildings.every(
+        (b) => b.type === "house" || b.type === "farm" || b.type === "station"
+      )
     ).toBe(true);
+    expect(villageBuildings.filter((b) => b.type === "station")).toHaveLength(
+      1
+    );
 
     // Town: houses, a shop, and a school.
     const town = byType.get("town")!;
