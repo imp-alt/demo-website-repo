@@ -222,6 +222,17 @@ views):
   per-citizen state inspectable.
 - **Logistics** (`src/sim/logistics`): delivery routes replenish business stock,
   and shortages propagate to dependent businesses.
+- **Inter-settlement trade** (`src/sim/trade`): every settlement holds a market
+  per tradable good — stock, demand and production rates, and a price that
+  responds to both. Selling into a settlement raises its stock and lowers its
+  price; buying out its stock raises scarcity and the price. Candidate routes
+  exist only where a linked pair shows surplus against need with a strictly
+  positive expected margin (units sold at the destination price minus units
+  bought at the origin price minus haul cost over the link distance), so no
+  merchant ever runs a loss-making route. Merchant trucks drive real round
+  trips on the road network through the shared vehicle system under the
+  `merchant` purpose, and completed sales land in a bounded trade log mirrored
+  into the M3.16 economic event recorder (`trade-completed`).
 
 Recorded economic events — purchases and income payments with their cause
 context — are stored as typed events in `src/sim/events/economic`, inspectable
@@ -303,8 +314,10 @@ app runs each frame — performs, in order:
 3. feed the traffic system the hour of day,
 4. advance vehicle movement and re-dispatch arrived shuttles to the opposite
    endpoint,
-5. advance transit (buses move, riders board and alight),
-6. advance cleanliness and the utility network, whose state the overlays read.
+5. settle merchant arrivals (selling, turning home) and dispatch idle merchants
+   onto profitable inter-settlement routes (`tradeSystem.advance`),
+6. advance transit (buses move, riders board and alight),
+7. advance cleanliness and the utility network, whose state the overlays read.
 
 The economy, production, employment, shortage, budget, disruption, and waste
 generation/collection/processing modules are not part of this sequence; they

@@ -26,7 +26,8 @@ The contract has three parts:
   depends on renderer state.
 - **One step, ordered.** `stepTick` runs the full tick sequence (adaptive
   distance refresh, population stepping, traffic hour feed, vehicle advance with
-  arrival turnaround, transit advance, then cleanliness and utilities) exactly
+  arrival turnaround, merchant settlement and dispatch, transit advance, then
+  cleanliness and utilities) exactly
   once; the order is part of the contract because subsystems read each other's
   output within a tick. See
   [simulation-model.md](simulation-model.md#the-live-world-tick).
@@ -43,6 +44,7 @@ What the world exposes to consumers, all read-only:
 | `populationSim`                   | Journey-stepping population (`PopulationSim`)                       |
 | `clock`                           | `FixedTickClock`; callers register `stepTick` on it                 |
 | `vehicleSystem`                   | Delivery/waste shuttles on the road network                         |
+| `tradeSystem`                     | Inter-settlement markets, merchant dispatch, and the trade log      |
 | `transitSystem`                   | Buses, routes, stops, and citizen trips                             |
 | `trafficSystem`                   | Per-segment congestion                                              |
 | `wasteStorageSystem`              | Per-building waste containers registered for the city               |

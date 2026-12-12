@@ -3,8 +3,10 @@ import type { PanelRow } from "../../ui/inspection/index.js";
 import {
   ChronicleSampler,
   readCityChronicle,
+  readRecentTradeEntries,
   type ChronicleMetricId,
   type ChronicleSample,
+  type ChronicleTradeEntry,
 } from "./model.js";
 
 /** One metric's rendered trend: its recorded points plus a text summary. */
@@ -17,7 +19,7 @@ export interface ChronicleTrendRow {
   readonly summary: string;
 }
 
-/** Everything the City Chronicle view renders: header plus four sections. */
+/** Everything the City Chronicle view renders: header plus five sections. */
 export interface CityChroniclePanelModel {
   /** Fixed view title. */
   readonly title: string;
@@ -29,6 +31,8 @@ export interface CityChroniclePanelModel {
   readonly trends: readonly ChronicleTrendRow[];
   /** Notable incidents derived between consecutive samples, newest first. */
   readonly incidents: readonly PanelRow[];
+  /** Recent inter-settlement trades, newest first. */
+  readonly trades: readonly PanelRow[];
   /** Changes over time: deltas between the two latest samples. */
   readonly changes: readonly PanelRow[];
 }
@@ -99,13 +103,14 @@ function sampleToTimelineRow(sample: ChronicleSample): PanelRow {
 
 /**
  * Pure state→model conversion behind the view: the same recorded history
- * always yields the same timeline, trends, incidents, and change rows, so
- * content stays testable without a DOM. The chronicle reads history as a
- * timeline of observed moments and their differences — never as a status
+ * always yields the same timeline, trends, incidents, trade rows, and change
+ * rows, so content stays testable without a DOM. The chronicle reads history
+ * as a timeline of observed moments and their differences — never as a status
  * board — which keeps it distinct from point-in-time system panels.
  */
 export function buildCityChroniclePanel(
-  sampler: ChronicleSampler
+  sampler: ChronicleSampler,
+  tradeEntries: readonly ChronicleTradeEntry[] = []
 ): CityChroniclePanelModel {
   const history = sampler.history();
   const latest = sampler.latest();
@@ -149,6 +154,21 @@ export function buildCityChroniclePanel(
             label: `Sample ${String(incident.sample)} · tick ${String(incident.tick)}`,
             value: incident.description,
           }));
+
+  // --- Recent trades ----------------------------------------------------------
+  const trades: PanelRow[] =
+    tradeEntries.length === 0
+      ? [
+          {
+            label: "No trades yet",
+            value:
+              "merchant trucks dispatch once a linked settlement pair shows a profitable surplus against need",
+          },
+        ]
+      : tradeEntries.map((entry) => ({
+          label: entry.label,
+          value: entry.value,
+        }));
 
   // --- Changes over time ----------------------------------------------------------
   const changes: PanelRow[] = [];
@@ -205,6 +225,7 @@ export function buildCityChroniclePanel(
     timeline,
     trends,
     incidents,
+    trades,
     changes,
   };
 }
@@ -366,7 +387,10 @@ export function createCityChronicleView(
 
   function render(): void {
     sampler.observe(readCityChronicle(options.world));
-    const model = buildCityChroniclePanel(sampler);
+    const model = buildCityChroniclePanel(
+      sampler,
+      readRecentTradeEntries(options.world)
+    );
 
     titleEl.textContent = model.title;
     subtitleEl.textContent = model.subtitle;
@@ -380,6 +404,9 @@ export function createCityChronicleView(
 
     appendHeading(bodyEl, "Notable incidents");
     appendRowList(bodyEl, model.incidents);
+
+    appendHeading(bodyEl, "Recent trades");
+    appendRowList(bodyEl, model.trades);
 
     appendHeading(bodyEl, "Changes over time");
     appendRowList(bodyEl, model.changes);

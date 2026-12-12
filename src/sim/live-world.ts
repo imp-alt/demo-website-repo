@@ -1,5 +1,5 @@
 import type { Position } from "../core/types/index.js";
-import { ELECTRICITY, WATER } from "../core/types/index.js";
+import { ELECTRICITY, FOOD, WATER } from "../core/types/index.js";
 import { AdaptiveUpdatePolicy } from "./adaptive/index.js";
 import { FixedTickClock, makeTickRate } from "./clock/index.js";
 import {
@@ -7,7 +7,9 @@ import {
   PopulationSim,
   type ScaleCityWorld,
 } from "./population.js";
+import { buildSettlementLinks } from "../world/settlements/links.js";
 import { TrafficSystem } from "./traffic/index.js";
+import { TradeSystem } from "./trade/index.js";
 import { TransitSystem } from "./transit/index.js";
 import { VehicleSystem } from "./vehicles/index.js";
 import { WasteStorageSystem } from "./waste/storage/index.js";
@@ -83,6 +85,21 @@ function utilityRatesFor(type: string): BuildingRates {
 // tick would cost more than the reduced-frequency updates save.
 const ADAPTIVE_DISTANCE_REFRESH_TICKS = 5;
 
+// --- Inter-settlement trade inputs ------------------------------------------
+// Per-resident demand drains each settlement's markets continuously; seeded
+// stock gives every market a starting position roughly proportional to its
+// population target, so scarcity — and therefore trade — emerges as the big
+// city burns through its share first. One farm feeds its settlement two food
+// units per simulated second, enough to keep the farming village ahead of
+// its own demand.
+const FOOD_PER_RESIDENT_PER_SECOND = 0.004;
+const WATER_PER_RESIDENT_PER_SECOND = 0.002;
+const INITIAL_FOOD_UNITS_PER_RESIDENT = 0.4;
+const INITIAL_WATER_UNITS_PER_RESIDENT = 0.35;
+const FARM_FOOD_RATE_PER_SECOND = 2;
+/** Merchant trucks the regional fleet holds; one per profitable corridor. */
+const MERCHANT_FLEET_SIZE = 2;
+
 export interface CreateLiveWorldOptions {
   /** Seed the city layout was generated from. */
   readonly seed: number;
@@ -107,6 +124,11 @@ export interface LiveWorld {
   readonly clock: FixedTickClock;
   /** Delivery and waste shuttles driving the road network. */
   readonly vehicleSystem: VehicleSystem;
+  /**
+   * Inter-settlement markets, profit-gated merchant dispatch, and the
+   * recorded trade log; inert in worlds with fewer than two settlements.
+   */
+  readonly tradeSystem: TradeSystem;
   /** Buses looping the transit route between the city's transport stops. */
   readonly transitSystem: TransitSystem;
   /** Per-segment congestion; the traffic overlay reads its segment states. */
@@ -130,8 +152,9 @@ export interface LiveWorld {
    * Runs one full simulation tick in order: adaptive distance refresh,
    * citizen stepping with needs accumulation and the daily-rhythm schedule
    * fed the current hour, traffic hour feed, vehicle advance with arrival
-   * turnaround, transit advance, then the cleanliness and utility systems
-   * whose state the simulation overlays read. Callers register this on the
+   * turnaround, merchant arrival settlement and profit-gated dispatch, then
+   * transit advance and the cleanliness and utility systems whose state the
+   * simulation overlays read. Callers register this on the
    * clock.
    */
   stepTick(tick: number, hourOfDay: number, cameraPosition: Position): void;
@@ -198,6 +221,64 @@ export function createLiveWorld(options: CreateLiveWorldOptions): LiveWorld {
     ["vehicle-delivery", endpointB.position],
     ["vehicle-waste", endpointA.position],
   ]);
+
+  // Inter-settlement trade: one market per settlement seeded with demand
+  // proportional to its population target, farm placements feeding their
+  // settlement's food supply, and a merchant fleet registered up front so
+  // the live view renders the trucks. Worlds without two or more settlements
+  // leave the system inert: no markets, no candidates, no dispatches.
+  const tradeSystem = new TradeSystem({
+    vehicleSystem,
+    links: buildSettlementLinks(scaleWorld.city),
+    maxMerchants: MERCHANT_FLEET_SIZE,
+  });
+  const settlements = scaleWorld.city.settlements ?? [];
+  if (settlements.length >= 2) {
+    for (const settlement of settlements) {
+      tradeSystem.registerSettlement(settlement.id, {
+        position: {
+          x: (settlement.bounds.minX + settlement.bounds.maxX) / 2,
+          y: 0,
+          z: (settlement.bounds.minZ + settlement.bounds.maxZ) / 2,
+        },
+        populationTarget: settlement.populationTarget,
+      });
+      tradeSystem.setDemandRate(
+        settlement.id,
+        FOOD,
+        settlement.populationTarget * FOOD_PER_RESIDENT_PER_SECOND
+      );
+      tradeSystem.setDemandRate(
+        settlement.id,
+        WATER,
+        settlement.populationTarget * WATER_PER_RESIDENT_PER_SECOND
+      );
+      tradeSystem.seedStock(
+        settlement.id,
+        FOOD,
+        settlement.populationTarget * INITIAL_FOOD_UNITS_PER_RESIDENT
+      );
+      tradeSystem.seedStock(
+        settlement.id,
+        WATER,
+        settlement.populationTarget * INITIAL_WATER_UNITS_PER_RESIDENT
+      );
+    }
+    // Farms plant food into the market of the settlement whose districts
+    // contain them — the region's surplus side.
+    for (const placement of scaleWorld.city.buildings) {
+      if (placement.type !== "farm") {
+        continue;
+      }
+      const home = settlements.find((settlement) =>
+        settlement.districtIds.includes(placement.districtId)
+      );
+      if (home) {
+        tradeSystem.setProductionRate(home.id, FOOD, FARM_FOOD_RATE_PER_SECOND);
+      }
+    }
+    tradeSystem.registerFleet();
+  }
 
   // Public transportation: two generated transport facilities become the
   // stops of one looping bus route; citizens' transit behaviour belongs to
@@ -309,6 +390,10 @@ export function createLiveWorld(options: CreateLiveWorldOptions): LiveWorld {
       vehicleTargets.set(id, next);
       vehicleSystem.setDestination(id, next);
     }
+    // Settle merchant arrivals (selling, turning home) and dispatch idle
+    // merchants onto profitable routes — right after the vehicles moved, so
+    // arrivals read this tick's positions.
+    tradeSystem.advance(tickSeconds);
     // Move the transit buses along their route, alight and board riders,
     // and send each arriving bus toward its next stop.
     transitSystem.advance(tickSeconds);
@@ -323,6 +408,7 @@ export function createLiveWorld(options: CreateLiveWorldOptions): LiveWorld {
     populationSim,
     clock,
     vehicleSystem,
+    tradeSystem,
     transitSystem,
     trafficSystem,
     wasteStorageSystem,

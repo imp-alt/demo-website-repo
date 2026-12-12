@@ -59,6 +59,17 @@ export interface ChronicleIncident {
 /** Default bound on kept samples, mirroring bounded sim-log style. */
 export const DEFAULT_MAX_CHRONICLE_SAMPLES = 240;
 
+/** One recent inter-settlement trade as a chronicle row source. */
+export interface ChronicleTradeEntry {
+  /** `Origin → Destination` with settlement names when the world knows them. */
+  readonly label: string;
+  /** What moved: units, good, sale price, and the dispatch's expected margin. */
+  readonly value: string;
+}
+
+/** Trades the chronicle lists per refresh; the newest ones survive. */
+export const RECENT_TRADE_LIMIT = 8;
+
 /** Congestion level at or above which a spike counts as an incident. */
 const CONGESTION_INCIDENT_THRESHOLD = 0.75;
 
@@ -98,6 +109,31 @@ export function readCityChronicle(world: LiveWorld): ChronicleSample {
       .filter((o) => o.endedAt === null)
       .map((o) => o.utilityId),
   };
+}
+
+/**
+ * Reads the most recent inter-settlement trades out of the shared world's
+ * trade system without stepping anything: newest first, at most
+ * {@link RECENT_TRADE_LIMIT} of them, with settlement place names resolved
+ * where the generated layout knows them. A world whose trade system holds no
+ * trades reads as an empty list — the chronicle shows "no trades yet" rather
+ * than an error.
+ */
+export function readRecentTradeEntries(
+  world: LiveWorld,
+  limit: number = RECENT_TRADE_LIMIT
+): ChronicleTradeEntry[] {
+  const names = new Map<string, string>(
+    (world.scaleWorld.city.settlements ?? []).map((settlement) => [
+      settlement.id,
+      settlement.name,
+    ])
+  );
+  const nameOf = (id: string): string => names.get(id) ?? id;
+  return world.tradeSystem.recentTrades(limit).map((trade) => ({
+    label: `${nameOf(trade.fromSettlementId)} \u2192 ${nameOf(trade.toSettlementId)}`,
+    value: `${String(trade.units)} ${trade.good} @ ${String(trade.unitPriceCents)}\u00a2 each \u00b7 expected margin ${String(trade.expectedMarginCents)}\u00a2`,
+  }));
 }
 
 /**

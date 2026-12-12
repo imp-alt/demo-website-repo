@@ -4,6 +4,7 @@ import { graphToRoadLayout } from "../../nav/roads.js";
 import type { RoadLayout } from "../../world/roads-types.js";
 import type { BuildingPlacement } from "../../world/generation/types.js";
 import {
+  ACCENT_LIGHT,
   ACCENT_SIGN,
   ACCENT_WINDOW,
   VEGETATION_FOLIAGE,
@@ -130,6 +131,7 @@ export function buildSceneContent(
     delivery: ACCENT_SIGN,
     waste: VEGETATION_FOLIAGE,
     transit: ACCENT_WINDOW,
+    merchant: ACCENT_LIGHT,
   };
   const vehicleBodyGeometry = new THREE.BoxGeometry(
     1.8,

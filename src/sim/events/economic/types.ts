@@ -30,6 +30,20 @@ export interface IncomeCause {
   readonly amountCents: number;
 }
 
+/** The cause context of a completed inter-settlement trade sale. */
+export interface TradeCause {
+  /** The settlement the cargo was bought from, holding the surplus. */
+  readonly fromSettlementId: string;
+  /** The settlement the cargo was sold to, where demand exceeded supply. */
+  readonly toSettlementId: string;
+  /** The good that changed hands (a core resource id). */
+  readonly good: string;
+  /** Units sold at the destination. */
+  readonly units: number;
+  /** Sale price per unit at the moment of the sale, in integer cents. */
+  readonly unitPriceCents: number;
+}
+
 /** A retail purchase completed: money and stock moved together. */
 export interface PurchaseCompletedEvent extends PurchaseCause {
   readonly type: "purchase-completed";
@@ -40,8 +54,14 @@ export interface IncomePaidEvent extends IncomeCause {
   readonly type: "income-paid";
 }
 
+/** An inter-settlement trade sale completed by a merchant truck. */
+export interface TradeCompletedEvent extends TradeCause {
+  readonly type: "trade-completed";
+}
+
 /** Every recorded economic transaction, tagged by `type`. */
-export type EconomicEvent = PurchaseCompletedEvent | IncomePaidEvent;
+export type EconomicEvent =
+  PurchaseCompletedEvent | IncomePaidEvent | TradeCompletedEvent;
 
 /** The discriminant values of {@link EconomicEvent}. */
 export type EconomicEventType = EconomicEvent["type"];

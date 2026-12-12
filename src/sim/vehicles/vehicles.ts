@@ -16,6 +16,7 @@ const KNOWN_PURPOSES: ReadonlySet<string> = new Set<VehiclePurpose>([
   "delivery",
   "waste",
   "transit",
+  "merchant",
 ]);
 
 function isNonEmptyString(value: unknown): value is string {
@@ -106,7 +107,7 @@ interface Vehicle {
 
 /**
  * Vehicle movement on the road network: vehicles carry an operational
- * purpose (delivery, waste, transit) and a destination, and drive the
+ * purpose (delivery, waste, transit, merchant) and a destination, and drive the
  * road-kind edges of a navigation graph toward it at `speed × dt`.
  *
  * The module owns the state; the caller drives it with
