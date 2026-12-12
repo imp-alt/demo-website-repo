@@ -3,10 +3,12 @@ import type { NavGraph, NavNode } from "../nav/types.js";
 import { findNearestNode, findPath } from "../nav/pathfinding.js";
 import { generateCity, toNavGraph } from "../world/generation/generate.js";
 import { createRng, type Rng } from "../world/generation/rng.js";
+import { buildSettlementLinks } from "../world/settlements/links.js";
 import type {
   GeneratedCity,
   WorldDefinition,
 } from "../world/generation/types.js";
+import type { GeneratedSettlement } from "../world/settlements/types.js";
 import { createBuilding } from "./buildings.js";
 import { createCitizen } from "./citizen.js";
 import type { CitizenNeeds, CitizenPersonality } from "./citizen-types.js";
@@ -68,13 +70,14 @@ export interface CitizenIntentState {
 /** Placement kinds that house residents. */
 const RESIDENTIAL_TYPES: readonly string[] = ["house"];
 
-/** Placement kinds that employ residents. */
+/** Placement kinds that employ residents; farms employ the outlying villages. */
 const WORKPLACE_TYPES: readonly string[] = [
   "office",
   "factory",
   "warehouse",
   "grocery",
   "restaurant",
+  "farm",
 ];
 
 /** The seven need keys, in the canonical order the needs module reports them. */
@@ -140,56 +143,43 @@ const NAME_POOL: readonly string[] = [
 ];
 
 /**
- * World definition sized for the scale target: a 9×9-block road grid whose
- * five districts place a few hundred buildings, enough residential stock to
- * home 1,000 residents several-to-a-building. Terrain draws on its own labelled
- * RNG streams, so the layout below stays bit-identical to a flatlands world.
+ * World definition sized for the scale target: a 12×12-block road grid
+ * shared by three settlements — one dense city at the centre, a town and a
+ * village on the outskirts — plus the countryside between them. Density and
+ * district mixes come from each tier's profile in `src/world/settlements`;
+ * terrain draws on its own labelled RNG streams, so the layout stays
+ * reproducible seed to seed.
  */
 export const SCALE_CITY_DEFINITION: WorldDefinition = {
   id: "scale-city",
   name: "Scale City",
-  map: { width: 480, depth: 480 },
+  map: { width: 560, depth: 560 },
   terrain: { kind: "generated" },
   grid: {
-    columns: 10,
-    rows: 10,
+    columns: 13,
+    rows: 13,
     blockSize: 44,
     roadWidth: 8,
     jitterMax: 3,
   },
-  districts: [
+  settlements: [
+    { id: "capital", type: "city", name: "Capital", populationTarget: 700 },
+    { id: "elmwood", type: "town", name: "Elmwood", populationTarget: 180 },
     {
-      id: "old-town",
-      kind: "residential",
-      buildingTypes: ["house"],
-      buildingsPerBlock: 5,
-    },
-    {
-      id: "market-district",
-      kind: "commercial",
-      buildingTypes: ["grocery", "office", "restaurant"],
-      buildingsPerBlock: 3,
-    },
-    {
-      id: "harbor-works",
-      kind: "industrial",
-      buildingTypes: ["warehouse", "factory", "waste"],
-      buildingsPerBlock: 2,
-    },
-    {
-      id: "green-quarter",
-      kind: "park",
-      buildingTypes: ["recreation"],
-      buildingsPerBlock: 1,
-    },
-    {
-      id: "civic-center",
-      kind: "public",
-      buildingTypes: ["school", "medical", "municipal", "transit"],
-      buildingsPerBlock: 2,
+      id: "thornfield",
+      type: "village",
+      name: "Thornfield",
+      populationTarget: 120,
     },
   ],
 };
+
+/**
+ * Share of city residents whose workplace is deliberately placed in another
+ * settlement, so commuters cross the regional road network daily instead of
+ * every trip staying inside one neighbourhood.
+ */
+const CITY_COMMUTER_FRACTION = 0.25;
 
 /** A generated city assembled into sim entities ready to run at scale. */
 export interface ScaleCityWorld {
@@ -248,9 +238,191 @@ export function createScaleCityWorld(
 
   const rand = createRng(seed, "scale-population");
   const citizens: Citizen[] = [];
+  const settlements = city.settlements ?? [];
+  if (settlements.length > 0) {
+    spawnAcrossSettlements({
+      city,
+      settlements,
+      placements: city.buildings,
+      buildings,
+      population,
+      rand,
+      citizens,
+    });
+  } else {
+    for (let i = 0; i < population; i++) {
+      const home = homes[i % homes.length];
+      const job = works.length > 0 ? works[i % works.length] : null;
+      const spawn: Position = {
+        x: home.entryPoint.x + rand.nextFloat(-1.5, 1.5),
+        y: 0,
+        z: home.entryPoint.z + rand.nextFloat(-1.5, 1.5),
+      };
+      const citizen = createCitizen(
+        `citizen-${i}`,
+        rand.pick(NAME_POOL),
+        rand.nextInt(0, 0x7fffffff),
+        spawn
+      );
+      // The Citizen interface is readonly for consumers; assigning home and
+      // workplace here follows the same cast-the-frozen-record convention
+      // src/sim/movement.ts uses for position.
+      const mutable = citizen as {
+        homeBuildingId: string | null;
+        workBuildingId: string | null;
+        money: { amount: number; currency: string };
+      };
+      mutable.homeBuildingId = home.id;
+      mutable.workBuildingId = job?.id ?? null;
+      mutable.money = { amount: RESIDENT_START_MONEY, currency: "USD" };
+      citizens.push(citizen);
+    }
+  }
+
+  return { seed, city, navGraph, buildings, citizens };
+}
+
+/** Inputs the settlement-aware spawner needs from the assembled world. */
+interface SettlementSpawnContext {
+  /** The generated layout the links and settlements are read from. */
+  readonly city: GeneratedCity;
+  readonly settlements: readonly GeneratedSettlement[];
+  /** Placements in the same order as `buildings`. */
+  readonly placements: GeneratedCity["buildings"];
+  readonly buildings: readonly Building[];
+  readonly population: number;
+  readonly rand: Rng;
+  readonly citizens: Citizen[];
+}
+
+/**
+ * Homes every resident inside one settlement and points most workplaces
+ * locally, then sends a seeded fraction of city residents across the region
+ * via the settlement links — the daily commute between Capital and its
+ * towns and villages. Fully seeded: the same world always spawns the same
+ * people with the same homes and jobs.
+ */
+function spawnAcrossSettlements(context: SettlementSpawnContext): void {
+  const {
+    city,
+    settlements,
+    placements,
+    buildings,
+    population,
+    rand,
+    citizens,
+  } = context;
+
+  const buildingById = new Map(
+    buildings.map((building) => [building.id, building])
+  );
+  const settlementOfDistrict = new Map<string, string>();
+  for (const settlement of settlements) {
+    for (const districtId of settlement.districtIds) {
+      settlementOfDistrict.set(districtId, settlement.id);
+    }
+  }
+
+  const homesBySettlement = new Map<string, Building[]>();
+  const worksBySettlement = new Map<string, Building[]>();
+  for (const placement of placements) {
+    const settlementId = settlementOfDistrict.get(placement.districtId);
+    if (settlementId === undefined) continue;
+    const building = buildingById.get(placement.id);
+    if (building === undefined) continue;
+    if (RESIDENTIAL_TYPES.includes(building.type)) {
+      pushUnique(homesBySettlement, settlementId, building);
+    }
+    if (WORKPLACE_TYPES.includes(building.type)) {
+      pushUnique(worksBySettlement, settlementId, building);
+    }
+  }
+
+  // Linked settlements that hold workplaces, nearest first: where a city
+  // commuter's job sits when they leave the capital to work elsewhere.
+  const links = buildSettlementLinks(city);
+  const destinationsBySettlement = new Map<string, string[]>();
+  const typeById = new Map(settlements.map((s) => [s.id, s.type]));
+  for (const settlement of settlements) {
+    const destinations = links
+      .filter(
+        (link) => link.fromId === settlement.id || link.toId === settlement.id
+      )
+      .map((link) => ({
+        other: link.fromId === settlement.id ? link.toId : link.fromId,
+        distance: link.distance,
+      }))
+      .sort(
+        (a, b) =>
+          a.distance - b.distance ||
+          (a.other < b.other ? -1 : a.other > b.other ? 1 : 0)
+      )
+      .filter((entry) => (worksBySettlement.get(entry.other) ?? []).length > 0)
+      .map((entry) => entry.other);
+    destinationsBySettlement.set(settlement.id, destinations);
+  }
+
+  const allocation = allocatePopulation(
+    population,
+    settlements.map((settlement) => settlement.populationTarget)
+  );
+  const settlementSequence: string[] = [];
+  settlements.forEach((settlement, index) => {
+    for (let n = 0; n < allocation[index]; n++) {
+      settlementSequence.push(settlement.id);
+    }
+  });
+
+  const homeCursor = new Map<string, number>();
+  const workCursor = new Map<string, number>();
+  let fallbackWorkCursor = 0;
+  let commuterStep = 0;
+
+  // Global pools behind per-settlement buckets: used only when a settlement
+  // holds no workplace or no home of its own.
+  const allWorks = buildings.filter((building) =>
+    WORKPLACE_TYPES.includes(building.type)
+  );
+  const allHomes = buildings.filter((building) =>
+    RESIDENTIAL_TYPES.includes(building.type)
+  );
+
   for (let i = 0; i < population; i++) {
-    const home = homes[i % homes.length];
-    const job = works.length > 0 ? works[i % works.length] : null;
+    const settlementId = settlementSequence[i];
+    const roll = rand.next();
+    const localWorks = worksBySettlement.get(settlementId) ?? [];
+    let job: Building | null = null;
+    if (
+      roll < CITY_COMMUTER_FRACTION &&
+      typeById.get(settlementId) === "city"
+    ) {
+      const destinations = destinationsBySettlement.get(settlementId) ?? [];
+      if (destinations.length > 0) {
+        const destinationId = destinations[commuterStep % destinations.length];
+        commuterStep++;
+        job = takeCycled(
+          workCursor,
+          destinationId,
+          worksBySettlement.get(destinationId)!
+        );
+      }
+    }
+    if (job === null) {
+      job =
+        localWorks.length > 0
+          ? takeCycled(workCursor, settlementId, localWorks)
+          : allWorks.length > 0
+            ? allWorks[fallbackWorkCursor++ % allWorks.length]
+            : null;
+    }
+
+    const localHomes = homesBySettlement.get(settlementId) ?? [];
+    const homeList = localHomes.length > 0 ? localHomes : allHomes;
+    // A settlement whose stock ran out borrows the global home pool under a
+    // shared cursor so no resident is ever left without a door.
+    const homeKey = localHomes.length > 0 ? settlementId : "*";
+    const home = takeCycled(homeCursor, homeKey, homeList);
+
     const spawn: Position = {
       x: home.entryPoint.x + rand.nextFloat(-1.5, 1.5),
       y: 0,
@@ -275,8 +447,57 @@ export function createScaleCityWorld(
     mutable.money = { amount: RESIDENT_START_MONEY, currency: "USD" };
     citizens.push(citizen);
   }
+}
 
-  return { seed, city, navGraph, buildings, citizens };
+/**
+ * Splits `population` across settlements by their targets with largest-remainder
+ * rounding: shares never drift from the totals, and ties fall to declaration
+ * order, keeping the allocation reproducible.
+ */
+function allocatePopulation(
+  population: number,
+  targets: readonly number[]
+): number[] {
+  const total = targets.reduce((sum, target) => sum + target, 0);
+  const raw = targets.map((target) => (population * target) / total);
+  const counts = raw.map(Math.floor);
+  let remaining = population - counts.reduce((sum, count) => sum + count, 0);
+  const order = raw
+    .map((_value, index) => index)
+    .sort(
+      (a, b) =>
+        raw[b] - Math.floor(raw[b]) - (raw[a] - Math.floor(raw[a])) || a - b
+    );
+  for (const index of order) {
+    if (remaining <= 0) break;
+    counts[index] += 1;
+    remaining -= 1;
+  }
+  return counts;
+}
+
+/** Hands out the next building of one bucket, cycling when it runs around. */
+function takeCycled(
+  cursors: Map<string, number>,
+  key: string,
+  list: readonly Building[]
+): Building {
+  const index = cursors.get(key) ?? 0;
+  cursors.set(key, index + 1);
+  return list[index % list.length];
+}
+
+function pushUnique(
+  buckets: Map<string, Building[]>,
+  key: string,
+  building: Building
+): void {
+  let list = buckets.get(key);
+  if (list === undefined) {
+    list = [];
+    buckets.set(key, list);
+  }
+  list.push(building);
 }
 
 /** Options tuning how the population walks and decides. */
