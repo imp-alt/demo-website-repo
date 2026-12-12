@@ -131,13 +131,16 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
   const groundExtent =
     Math.max(scaleWorld.city.map.width, scaleWorld.city.map.depth) +
     GROUND_MARGIN;
-  const objects = createScene(renderer, { groundSize: groundExtent });
+  // The terrain layer is the ground here: the flat box would be coplanar
+  // with parts of the mesh and z-fight through it.
+  const objects = createScene(renderer, {
+    groundSize: groundExtent,
+    includeGroundBox: false,
+  });
 
   // Roads, furniture, vegetation, buildings, vehicles, buses, and crowd.
-  const { buildingsGroup, crowd, vehicleMeshes, busMeshes } = buildSceneContent(
-    objects.scene,
-    world
-  );
+  const { buildingsGroup, crowd, vehicleMeshes, busMeshes, terrain, heightAt } =
+    buildSceneContent(objects.scene, world, { groundSide: groundExtent });
 
   // --- Adaptive detail ----------------------------------------------------------
   // The crowd draws through one instanced batch gated by distance band,
@@ -735,7 +738,7 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
       }
       mesh.position.set(
         position.x,
-        position.y + VEHICLE_MESH_Y_OFFSET,
+        position.y + VEHICLE_MESH_Y_OFFSET + heightAt(position.x, position.z),
         position.z
       );
       faceTowardsLastSample(id, mesh, position);
@@ -750,7 +753,7 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
       }
       mesh.position.set(
         position.x,
-        position.y + VEHICLE_MESH_Y_OFFSET,
+        position.y + VEHICLE_MESH_Y_OFFSET + heightAt(position.x, position.z),
         position.z
       );
       faceTowardsLastSample(id, mesh, position);
@@ -814,6 +817,7 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
       unsubscribeTick();
       window.clearInterval(inspectionTimer);
       window.removeEventListener("resize", handleResize);
+      terrain.dispose();
       overlayManager.dispose();
       rig.dispose();
       renderer.dispose();

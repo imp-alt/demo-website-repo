@@ -142,12 +142,14 @@ const NAME_POOL: readonly string[] = [
 /**
  * World definition sized for the scale target: a 9×9-block road grid whose
  * five districts place a few hundred buildings, enough residential stock to
- * home 1,000 residents several-to-a-building.
+ * home 1,000 residents several-to-a-building. Terrain draws on its own labelled
+ * RNG streams, so the layout below stays bit-identical to a flatlands world.
  */
 export const SCALE_CITY_DEFINITION: WorldDefinition = {
   id: "scale-city",
   name: "Scale City",
   map: { width: 480, depth: 480 },
+  terrain: { kind: "generated" },
   grid: {
     columns: 10,
     rows: 10,

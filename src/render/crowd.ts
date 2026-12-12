@@ -35,6 +35,12 @@ const HUE_STEP = 0.6180339887498949;
 export interface CrowdRendererOptions {
   /** Slots reserved up front; the batch doubles its reservation when exceeded. */
   readonly capacity?: number;
+  /**
+   * Terrain elevation at a world position. When present every instance rests
+   * on the rendered landscape instead of the datum plane; absent, the crowd
+   * keeps its classic flat-ground behaviour.
+   */
+  readonly elevationAt?: (x: number, z: number) => number;
 }
 
 /** Per-sweep refresh options. */
@@ -69,6 +75,8 @@ export interface CrowdUpdateOptions {
  */
 export class CitizenCrowdRenderer {
   private readonly citizens: readonly Citizen[];
+  /** Terrain elevation under each citizen, or undefined on flat ground. */
+  private readonly elevationAt: ((x: number, z: number) => number) | undefined;
   private readonly batch: InstancedEntityBatch;
   private readonly culler = new FrustumCuller();
   /** Per-citizen cache of the last written visibility and position. */
@@ -86,6 +94,7 @@ export class CitizenCrowdRenderer {
     options: CrowdRendererOptions = {}
   ) {
     this.citizens = citizens;
+    this.elevationAt = options.elevationAt;
 
     const material = new THREE.MeshStandardMaterial({
       color: 0xffffff,
@@ -118,7 +127,8 @@ export class CitizenCrowdRenderer {
       this.batch.setColor(citizen.id, color);
       this.batch.place(citizen.id, {
         x: citizen.position.x,
-        y: citizen.position.y + GROUND_OFFSET_Y,
+        y:
+          citizen.position.y + GROUND_OFFSET_Y + this.groundY(citizen.position),
         z: citizen.position.z,
       });
     });
@@ -133,6 +143,18 @@ export class CitizenCrowdRenderer {
   /** Number of citizens held by the batch. */
   get liveCount(): number {
     return this.batch.liveCount;
+  }
+
+  /** Terrain lift at a citizen's position; zero without an elevation provider. */
+  private groundY(citizenPosition: {
+    x: number;
+    y: number;
+    z: number;
+  }): number {
+    if (this.elevationAt === undefined) {
+      return 0;
+    }
+    return this.elevationAt(citizenPosition.x, citizenPosition.z);
   }
 
   /**
@@ -185,7 +207,11 @@ export class CitizenCrowdRenderer {
           citizen.id,
           {
             x: citizen.position.x,
-            y: citizen.position.y + GROUND_OFFSET_Y + pose.bobY,
+            y:
+              citizen.position.y +
+              GROUND_OFFSET_Y +
+              pose.bobY +
+              this.groundY(citizen.position),
             z: citizen.position.z,
           },
           { rotationY: pose.yaw, rotationX: pose.lean }
