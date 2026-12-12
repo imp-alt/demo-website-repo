@@ -5,6 +5,8 @@ export {
   type PurchaseCompletedEvent,
   type IncomeCause,
   type IncomePaidEvent,
+  type TradeCause,
+  type TradeCompletedEvent,
 } from "./types.js";
 
 export {

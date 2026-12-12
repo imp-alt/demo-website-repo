@@ -10,6 +10,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Merchant trucks now run between settlements: each settlement tracks its
+  demand and stock for every good with prices that respond to scarcity,
+  profit-gated routes dispatch trucks that load surplus at one end, sell where
+  demand exceeds supply, and return home, and the City Chronicle lists the
+  region's recent trades.
+
 - Settlements now have landmarks: varied monuments, ferris wheels, and zoos
   rise across cities and towns and citizens visit them as leisure
   destinations. The ferris wheel and zoo keep operating hours inside their

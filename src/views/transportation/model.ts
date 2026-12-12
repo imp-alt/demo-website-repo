@@ -84,7 +84,7 @@ export interface RoadSegmentReadout {
 export interface VehicleRouteReadout {
   /** The vehicle identifier. */
   readonly id: string;
-  /** The operational purpose (delivery, waste, transit). */
+  /** The operational purpose (delivery, waste, transit, merchant). */
   readonly purpose: string;
   /** The lifecycle state (traveling, arrived, no-path). */
   readonly state: string;

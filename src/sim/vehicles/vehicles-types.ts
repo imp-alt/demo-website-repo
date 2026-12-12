@@ -1,7 +1,7 @@
 import type { Position } from "../../core/types/index.js";
 
 /** The operational purpose a vehicle fulfils on the road network. */
-export type VehiclePurpose = "delivery" | "waste" | "transit";
+export type VehiclePurpose = "delivery" | "waste" | "transit" | "merchant";
 
 /** Registration options for a vehicle: where it starts, where it is bound, and how fast it moves. */
 export interface VehicleOptions {

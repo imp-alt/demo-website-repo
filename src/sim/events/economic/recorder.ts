@@ -4,6 +4,8 @@ import type {
   IncomePaidEvent,
   PurchaseCause,
   PurchaseCompletedEvent,
+  TradeCause,
+  TradeCompletedEvent,
 } from "./types.js";
 
 /**
@@ -61,6 +63,15 @@ export class EconomicEventRecorder {
   }
 
   /**
+   * Records one completed inter-settlement trade sale with its cause
+   * context and evicts the oldest record when the log exceeds the cap.
+   * Returns the record that was stored.
+   */
+  recordTrade(cause: TradeCause): TradeCompletedEvent {
+    return this.store({ type: "trade-completed", ...cause });
+  }
+
+  /**
    * The most recent recorded events, newest first, at most `limit` of
    * them (the whole log when `limit` is omitted or larger than the
    * log). Filter further by `type` at the call site when only one
@@ -77,7 +88,10 @@ export class EconomicEventRecorder {
    * as an empty list.
    */
   ofCitizen(citizenId: string, limit?: number): readonly EconomicEvent[] {
-    return this.select((event) => event.citizenId === citizenId, limit);
+    return this.select(
+      (event) => "citizenId" in event && event.citizenId === citizenId,
+      limit
+    );
   }
 
   /** How many events the log currently holds (never more than the cap). */
