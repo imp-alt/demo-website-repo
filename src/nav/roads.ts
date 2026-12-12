@@ -1,4 +1,5 @@
 import type { NavGraph } from "./types.js";
+import { isRoadEdgeKind } from "./types.js";
 import type {
   RoadLayout,
   RoadSegment,
@@ -9,6 +10,16 @@ import type {
 
 /** Default road width in world units. */
 const ROAD_WIDTH = 4;
+
+/** Rendered segment width per drivable edge class. */
+const SEGMENT_WIDTHS: Readonly<Record<string, number>> = {
+  road: ROAD_WIDTH,
+  highway: 6,
+  arterial: 5,
+  street: ROAD_WIDTH,
+  dirt: 3,
+  bridge: 5,
+};
 
 /** Default pavement width in world units. */
 const PAVEMENT_WIDTH = 1.5;
@@ -23,7 +34,7 @@ const CROSSING_STRIPE_COUNT = 5;
  * Converts a navigation graph into a road layout suitable for mesh generation.
  *
  * Walks the graph edges and classifies them:
- * - road edges → RoadSegment
+ * - drivable road edges (any {@link isRoadEdgeKind}) → RoadSegment
  * - sidewalk edges → Pavement
  * - crossing edges → Crossing
  *
@@ -44,7 +55,7 @@ export function graphToRoadLayout(navGraph: NavGraph): RoadLayout {
   // Count road edges per node to detect intersections.
   const roadEdgeCount = new Map<string, string[]>();
   for (const edge of navGraph.edges) {
-    if (edge.kind === "road") {
+    if (isRoadEdgeKind(edge.kind)) {
       if (!roadEdgeCount.has(edge.from)) {
         roadEdgeCount.set(edge.from, []);
       }
@@ -64,13 +75,18 @@ export function graphToRoadLayout(navGraph: NavGraph): RoadLayout {
 
     switch (edge.kind) {
       case "road":
+      case "highway":
+      case "arterial":
+      case "street":
+      case "dirt":
+      case "bridge":
         segments.push({
           id: edge.id,
           fromNodeId: edge.from,
           toNodeId: edge.to,
           fromPosition: fromPos,
           toPosition: toPos,
-          width: ROAD_WIDTH,
+          width: SEGMENT_WIDTHS[edge.kind] ?? ROAD_WIDTH,
         });
         break;
 

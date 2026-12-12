@@ -6,7 +6,35 @@ export type NavNodeKind =
   "road" | "sidewalk" | "building-entry" | "building-exit";
 
 /** The kind of a navigation graph edge. */
-export type NavEdgeKind = "road" | "sidewalk" | "crossing" | "door";
+export type NavEdgeKind =
+  | "road"
+  | "highway"
+  | "arterial"
+  | "street"
+  | "dirt"
+  | "bridge"
+  | "sidewalk"
+  | "crossing"
+  | "door";
+
+/** Every edge kind vehicles may drive on, hierarchy included. */
+const ROAD_EDGE_KINDS: readonly NavEdgeKind[] = [
+  "road",
+  "highway",
+  "arterial",
+  "street",
+  "dirt",
+  "bridge",
+];
+
+/**
+ * True when an edge carries vehicle traffic: the plain road kind plus every
+ * hierarchical road class. Consumers must use this instead of comparing
+ * against "road" alone so highways, streets, and bridges stay drivable.
+ */
+export function isRoadEdgeKind(kind: NavEdgeKind): boolean {
+  return ROAD_EDGE_KINDS.includes(kind);
+}
 
 /** A node in the navigation graph. */
 export interface NavNode {

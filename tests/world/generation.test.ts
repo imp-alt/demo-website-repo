@@ -47,12 +47,14 @@ describe("generateCity", () => {
       expect(nodeIds.has(edge.to)).toBe(true);
     }
 
-    // The grid contributes rows × columns road nodes plus a door pair per
-    // building, and every building gets an entry and an exit connection.
-    const expectedRoadNodes = definition.grid.rows * definition.grid.columns;
-    expect(graph.nodes.filter((n) => n.kind === "road")).toHaveLength(
-      expectedRoadNodes
-    );
+    // The hierarchical network keeps a road node at every grid intersection
+    // and may add bridge banks, subdivisions, and sidewalk points on top, so
+    // the road-node count has a floor rather than an exact value; every
+    // building still gets its entry and exit connection.
+    const baseRoadNodes = definition.grid.rows * definition.grid.columns;
+    expect(
+      graph.nodes.filter((n) => n.kind === "road").length
+    ).toBeGreaterThanOrEqual(baseRoadNodes);
     for (const building of city.buildings) {
       expect(nodeIds.has(`${building.id}-entry`)).toBe(true);
       expect(nodeIds.has(`${building.id}-exit`)).toBe(true);

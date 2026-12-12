@@ -14,6 +14,11 @@ const NODE_KINDS: readonly NavNodeKind[] = [
 /** How many road edges of each kind the graph summary counts. */
 const EDGE_KINDS: readonly NavEdgeKind[] = [
   "road",
+  "highway",
+  "arterial",
+  "street",
+  "dirt",
+  "bridge",
   "sidewalk",
   "crossing",
   "door",

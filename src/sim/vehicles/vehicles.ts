@@ -1,5 +1,6 @@
 import type { Position } from "../../core/types/index.js";
 import type { NavGraph } from "../../nav/types.js";
+import { isRoadEdgeKind } from "../../nav/types.js";
 import { roadSegmentKey } from "../traffic/index.js";
 import type {
   TrafficCongestionSource,
@@ -68,7 +69,7 @@ function buildRoadNetwork(graph: NavGraph): RoadNetwork {
   const positions = new Map<string, Position>();
   const adjacency = new Map<string, string[]>();
   for (const edge of graph.edges) {
-    if (edge.kind !== "road") {
+    if (!isRoadEdgeKind(edge.kind)) {
       continue;
     }
     const from = nodePositions.get(edge.from);

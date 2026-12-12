@@ -9,6 +9,6 @@ export type {
   NavGraphJSON,
 } from "./types.js";
 
-export { serializeGraph, deserializeGraph } from "./types.js";
+export { serializeGraph, deserializeGraph, isRoadEdgeKind } from "./types.js";
 
 export { buildGraph, createBuildingEntryPoint } from "./builder.js";

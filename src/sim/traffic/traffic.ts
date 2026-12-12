@@ -1,4 +1,5 @@
 import type { NavGraph } from "../../nav/types.js";
+import { isRoadEdgeKind } from "../../nav/types.js";
 import type {
   CityTrafficState,
   RushWindow,
@@ -74,7 +75,7 @@ function buildSegments(graph: NavGraph): Segment[] {
   const segments: Segment[] = [];
   const seen = new Set<string>();
   for (const edge of graph.edges) {
-    if (edge.kind !== "road") {
+    if (!isRoadEdgeKind(edge.kind)) {
       continue;
     }
     const from = positions.get(edge.from);

@@ -300,8 +300,15 @@ describe("flatlands compatibility", () => {
     const second = generateCity(5, generated);
     expect(second).toEqual(first);
 
-    // Placements keep their ground-level y=0 until render cards lift them.
-    expect(first.roadNodes.every((n) => n.position.y === 0)).toBe(true);
+    // Road nodes ride the terrain surface — banks, subdivisions, and
+    // sidewalks included — while building placements keep their ground-level
+    // y=0 until render cards lift them.
+    const nodeQueries = createTerrainQueries(first.terrain);
+    for (const node of first.roadNodes) {
+      expect(node.position.y, `${node.id} rides the terrain`).toBe(
+        nodeQueries.heightAt(node.position.x, node.position.z)
+      );
+    }
     expect(first.buildings.every((b) => b.position.y === 0)).toBe(true);
 
     const coverage = coverageOf(first.terrain);

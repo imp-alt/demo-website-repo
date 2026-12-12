@@ -116,9 +116,11 @@ export interface GeneratedCity {
   readonly definitionId: string;
   /** Map extent copied from the definition. */
   readonly map: WorldDefinition["map"];
-  /** Road nodes at every grid intersection, in row-major order. */
+  /** Road nodes of the hierarchical network: base intersections first
+   * (row-major), then bridge banks, subdivisions, and sidewalk points. */
   readonly roadNodes: readonly NavNode[];
-  /** Road edges between neighbouring intersections, in row-major node order. */
+  /** Typed road edges — highway / arterial / street / dirt / bridge — with
+   * parallel sidewalk edges where streets carry them. */
   readonly roadEdges: readonly NavEdge[];
   /** Every generated block with its district assignment. */
   readonly blocks: readonly GeneratedBlock[];

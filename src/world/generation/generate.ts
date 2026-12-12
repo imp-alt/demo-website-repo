@@ -7,7 +7,8 @@ import {
   generateTerrain,
   type TerrainData,
 } from "../terrain/index.js";
-import { createRng, type Rng } from "./rng.js";
+import { createRng } from "./rng.js";
+import { generateRoadNetwork } from "./road-network.js";
 import {
   allowsPlacement,
   buildingFootprint,
@@ -61,51 +62,21 @@ export function generateCity(
       ? generateTerrain(seed, { width: map.width, depth: map.depth })
       : createFlatTerrain({ width: map.width, depth: map.depth });
 
-  const lineX = roadLinePositions(
-    grid.columns,
-    grid.blockSize,
-    grid.jitterMax,
-    rand
+  const network = generateRoadNetwork(
+    seed,
+    {
+      columns: grid.columns,
+      rows: grid.rows,
+      blockSize: grid.blockSize,
+      jitterMax: grid.jitterMax,
+      roadWidth: grid.roadWidth,
+    },
+    terrain
   );
-  const lineZ = roadLinePositions(
-    grid.rows,
-    grid.blockSize,
-    grid.jitterMax,
-    rand
-  );
-
-  const roadNodes: NavNode[] = [];
-  for (let r = 0; r < grid.rows; r++) {
-    for (let c = 0; c < grid.columns; c++) {
-      roadNodes.push({
-        id: `road-${r}-${c}`,
-        position: { x: lineX[c], y: 0, z: lineZ[r] },
-        kind: "road",
-      });
-    }
-  }
-
-  const roadEdges: NavEdge[] = [];
-  for (let r = 0; r < grid.rows; r++) {
-    for (let c = 0; c < grid.columns; c++) {
-      if (c + 1 < grid.columns) {
-        roadEdges.push({
-          id: `road-edge-h-${r}-${c}`,
-          from: `road-${r}-${c}`,
-          to: `road-${r}-${c + 1}`,
-          kind: "road",
-        });
-      }
-      if (r + 1 < grid.rows) {
-        roadEdges.push({
-          id: `road-edge-v-${r}-${c}`,
-          from: `road-${r}-${c}`,
-          to: `road-${r + 1}-${c}`,
-          kind: "road",
-        });
-      }
-    }
-  }
+  const lineX = network.linesX;
+  const lineZ = network.linesZ;
+  const roadNodes = network.nodes;
+  const roadEdges = network.edges;
 
   const blockRows = grid.rows - 1;
   const blockCols = grid.columns - 1;
@@ -262,27 +233,6 @@ export function toNavGraph(city: GeneratedCity): NavGraph {
   }
 
   return buildGraph(nodes, edges);
-}
-
-/**
- * Road-line coordinates for one axis, centred on the origin and displaced by
- * at most `jitterMax` per line. The draw order is fixed (ascending line
- * index), so the seeded stream stays reproducible.
- */
-function roadLinePositions(
-  count: number,
-  blockSize: number,
-  jitterMax: number,
-  rand: Rng
-): number[] {
-  const start = (-(count - 1) * blockSize) / 2;
-  const positions: number[] = [];
-  for (let i = 0; i < count; i++) {
-    positions.push(
-      start + i * blockSize + rand.nextFloat(-jitterMax, jitterMax)
-    );
-  }
-  return positions;
 }
 
 /** Bounding box covering every block in the list. */
