@@ -11,3 +11,16 @@ export {
 export { ACTIVITY_CATALOG, getActivity } from "./catalog.js";
 
 export { decideActivity } from "./decide.js";
+
+export {
+  type DayPhase,
+  type DayPhaseBand,
+  type PhasePlan,
+  DAY_PHASE_BANDS,
+  dayPhaseAt,
+  normalizeScheduleHour,
+  planForPhase,
+  workAdherenceProbability,
+  noveltySeekingProbability,
+  chooseErrandActivity,
+} from "./schedule.js";
