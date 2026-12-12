@@ -527,6 +527,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Roads, sidewalks, intersections, and crosswalk stripes now follow the terrain
+  relief instead of sitting as flat lifted boxes: pavement surfaces tilt with
+  the ground along their whole length, junctions stay connected on slopes,
+  and bridges keep a clear deck spanning the river rather than dipping toward
+  the water.
+
 - The landscape now reads as terrain rather than a flat diorama: hills cast
   visible shadows and steep slopes shade darker from orbit distance, rivers
   fill their carved channels with depth-tinted water, and lakes sit as flat,

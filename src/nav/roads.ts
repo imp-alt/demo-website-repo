@@ -87,6 +87,7 @@ export function graphToRoadLayout(navGraph: NavGraph): RoadLayout {
           fromPosition: fromPos,
           toPosition: toPos,
           width: SEGMENT_WIDTHS[edge.kind] ?? ROAD_WIDTH,
+          kind: edge.kind,
         });
         break;
 
