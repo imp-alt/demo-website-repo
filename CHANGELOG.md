@@ -556,6 +556,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Buildings now sit on the landscape instead of floating or sinking on
+  slopes: each one grounds against its whole footprint and carries a visible
+  foundation below grade into the hillside.
+
 - Citizens now live at an observable pace: a commute finishes inside one
   simulated day instead of dragging on for weeks, needs get relieved during
   a real life, and a full daily cycle — rush hour, work, errands, night —

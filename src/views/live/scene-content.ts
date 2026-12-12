@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { addGeneratedBuildings } from "../../buildings/placement-meshes.js";
+import { groundPlacement } from "../../buildings/foundation.js";
 import { graphToRoadLayout } from "../../nav/roads.js";
 import type { RoadLayout } from "../../world/roads-types.js";
 import type { BuildingPlacement } from "../../world/generation/types.js";
@@ -128,14 +129,15 @@ export function buildSceneContent(
   liftToTerrain(roadGroup, queries.heightAt);
   liftToTerrain(furnitureGroup, queries.heightAt);
   liftToTerrain(vegetationGroup, queries.heightAt);
-  // Buildings move as whole units: one placement group per building, shifted
-  // by the elevation under its anchor so nothing skews across a slope.
+  // Buildings ground at every footprint sample instead of one anchor point:
+  // each group lifts to the lowest terrain height under its footprint, so no
+  // corner floats, and a foundation plinth carries visible geometry below
+  // grade into the hillside on slopes.
   buildingsGroup.children.forEach((child, index) => {
     const placement = city.buildings[index] as BuildingPlacement;
-    child.position.y = queries.heightAt(
-      placement.position.x,
-      placement.position.z
-    );
+    const grounding = groundPlacement(placement, queries.heightAt);
+    child.position.y = grounding.liftY;
+    child.add(grounding.plinth);
   });
 
   // Each purpose reads as a distinct fleet type: one shared merged geometry
