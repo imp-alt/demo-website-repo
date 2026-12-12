@@ -12,3 +12,10 @@ export type {
 export { serializeGraph, deserializeGraph, isRoadEdgeKind } from "./types.js";
 
 export { buildGraph, createBuildingEntryPoint } from "./builder.js";
+
+export {
+  PEDESTRIAN_ROAD_COST_MULTIPLIER,
+  findPedestrianPath,
+  isWalkSurfaceKind,
+  pedestrianEdgeCost,
+} from "./pedestrian.js";

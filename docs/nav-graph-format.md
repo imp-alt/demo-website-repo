@@ -86,6 +86,22 @@ the door edge, and the descriptor in one call.
 `buildGraph(nodes, edges)` validates that every edge references existing nodes
 and returns a `NavGraph`. It throws if any edge references a non-existent node.
 
+## Pedestrian Routing
+
+Citizen walking (`src/nav/pedestrian.ts`, `findPedestrianPath`) routes over
+the same graph with per-edge-kind costs: `sidewalk`, `crossing`, and `door`
+edges cost their plain length, while vehicle road classes cost their length
+multiplied by `PEDESTRIAN_ROAD_COST_MULTIPLIER`. Citizens therefore stay on
+sidewalks wherever a sidewalk route reaches, and touch the roadway only where
+no sidewalk route exists — bridges, unwalked cores, and the short anchors
+between a door and the nearest crossing. Roadway crossings happen only at
+crossing edges, which generated worlds place at designated intersections and
+crosswalks.
+
+Vehicle routing is unaffected: vehicles keep their own road-restricted router,
+and the shared path cache namespaces pedestrian results under a separate
+scope so the two modes never serve each other's cached routes.
+
 ## Exclusions
 
 This module defines the data format and a reference builder only. Pathfinding
