@@ -10,10 +10,29 @@ import type {
 import { createBuilding } from "./buildings.js";
 import { createCitizen } from "./citizen.js";
 import type { CitizenNeeds, CitizenPersonality } from "./citizen-types.js";
-import { decideActivity, getActivity } from "./decision/index.js";
+import {
+  ACTIVITY_CATALOG,
+  chooseErrandActivity,
+  dayPhaseAt,
+  decideActivity,
+  getActivity,
+  noveltySeekingProbability,
+  normalizeScheduleHour,
+  planForPhase,
+  workAdherenceProbability,
+  type DayPhase,
+} from "./decision/index.js";
 import type { ActivityId, DecisionContext } from "./decision/types.js";
 import { WALK_SPEED } from "./movement-types.js";
-import { accumulateNeeds, DEFAULT_NEED_CONFIG } from "./needs/index.js";
+import {
+  accumulateNeeds,
+  advanceCriticalDurations,
+  DEFAULT_NEED_CONFIG,
+  UNMET_NEED_ENERGY_PENALTY,
+  zeroCriticalDurations,
+  NEED_CRITICAL_URGENCY,
+  type CriticalDurations,
+} from "./needs/index.js";
 import type { NeedKey } from "./needs/types.js";
 import { CadenceScheduler } from "./perf/scheduler.js";
 import { SpatialGrid } from "./perf/grid.js";
@@ -55,6 +74,20 @@ export interface CitizenArrivalRecord {
   readonly buildingId: string;
 }
 
+/**
+ * One recorded consequence of a need sitting critical for a full simulated
+ * day: the citizen paid the energy penalty and was pushed toward forced
+ * relief of that need.
+ */
+export interface CitizenConsequenceRecord {
+  /** Tick the consequence fired on. */
+  readonly tick: number;
+  /** Simulated seconds elapsed since the sim started when it fired. */
+  readonly time: number;
+  /** The need that stayed critical long enough to fire. */
+  readonly need: NeedKey;
+}
+
 /** What a citizen is doing right now, read fresh from live agent state. */
 export interface CitizenIntentState {
   /** "walking" while a route is underway, "idle" between journeys. */
@@ -93,6 +126,14 @@ const NEED_KEYS: readonly NeedKey[] = [
  * below it, agents wander on the ordinary home/work/errand bias instead.
  */
 const NEED_DECISION_THRESHOLD = 0.15;
+
+/**
+ * Urgency a need must reach to cancel a planned commute, shift, or
+ * homecoming: clearly pressing, not merely rising. Mild needs ride along
+ * with the plan; midday and evening errand phases keep the standard
+ * threshold so needs still choose their content.
+ */
+const PLANNED_TRIP_URGENCY = 0.5;
 
 /**
  * Seconds an agent waits after a need-driven decision yields no usable
@@ -247,6 +288,10 @@ export function createScaleCityWorld(
   }
 
   const rand = createRng(seed, "scale-population");
+  // Personality comes from its own labelled stream: drawing it here would
+  // otherwise shift every downstream spawn draw and change layouts built
+  // from the same seed before traits existed.
+  const personalityRand = createRng(seed, "personality");
   const citizens: Citizen[] = [];
   for (let i = 0; i < population; i++) {
     const home = homes[i % homes.length];
@@ -256,11 +301,17 @@ export function createScaleCityWorld(
       y: 0,
       z: home.entryPoint.z + rand.nextFloat(-1.5, 1.5),
     };
+    const personality: CitizenPersonality = {
+      sociability: Math.round(personalityRand.next() * 100) / 100,
+      industriousness: Math.round(personalityRand.next() * 100) / 100,
+      adventurousness: Math.round(personalityRand.next() * 100) / 100,
+    };
     const citizen = createCitizen(
       `citizen-${i}`,
       rand.pick(NAME_POOL),
       rand.nextInt(0, 0x7fffffff),
-      spawn
+      spawn,
+      personality
     );
     // The Citizen interface is readonly for consumers; assigning home and
     // workplace here follows the same cast-the-frozen-record convention
@@ -328,10 +379,28 @@ interface Agent {
   readonly journeys: CitizenJourneyRecord[];
   /** Bounded journal of observed arrivals, oldest first. */
   readonly arrivals: CitizenArrivalRecord[];
+  /** Bounded journal of unmet-need consequences, oldest first. */
+  readonly consequences: CitizenConsequenceRecord[];
   /** Journey kind currently underway; null while idle. */
   currentKind: JourneyKind | null;
   /** Destination building currently underway; null while idle. */
   currentDestinationId: string | null;
+  /** Building the citizen stands in after an arrival; null while walking. */
+  atBuildingId: string | null;
+  /** True when the underway journey came from the daily schedule. */
+  scheduledTrip: boolean;
+  /** Per-need simulated seconds held critical; streaks reset on relief. */
+  criticalDurations: CriticalDurations;
+  /** Need awaiting forced relief after its full-day consequence fired. */
+  pendingForcedNeed: NeedKey | null;
+  /**
+   * Sticky routine preferences drawn once from the citizen's own seeded
+   * stream: whether the work plan is followed reliably and whether errands
+   * seek novel (civic-hosted) venues. Stable across the whole run so trait
+   * groups differ systematically while individuals still vary.
+   */
+  readonly followsWorkPlan: boolean;
+  readonly prefersNovelVenues: boolean;
   /** Counts this agent's need-driven decisions so seeded jitter evolves. */
   decisionIndex: number;
   /** Catalog activity chosen for a need-relief trip; null otherwise. */
@@ -346,6 +415,22 @@ const WORK_BIAS = 0.3;
 /** Arrival dwell range in ticks (at 10 Hz: 2–10 seconds standing around). */
 const MIN_DWELL_TICKS = 20;
 const MAX_DWELL_TICKS = 100;
+/**
+ * Arrival dwell range in ticks for schedule-committed trips: shorter than
+ * the unscheduled range so a citizen finishing an errand or a shift quickly
+ * rejoins the day plan instead of standing around between journeys.
+ */
+const SCHEDULED_MIN_DWELL_TICKS = 8;
+const SCHEDULED_MAX_DWELL_TICKS = 30;
+/**
+ * Stay-refresh dwell ranges in ticks for citizens already at the phase
+ * anchor: a workplace hold through the work bands, a night or evening at
+ * home. Each due decision renews the stay instead of starting a new trip.
+ */
+const WORK_STAY_MIN_TICKS = 60;
+const WORK_STAY_MAX_TICKS = 240;
+const HOME_STAY_MIN_TICKS = 40;
+const HOME_STAY_MAX_TICKS = 160;
 
 /**
  * Drives a scale population over a {@link ScaleCityWorld}.
@@ -363,6 +448,15 @@ const MAX_DWELL_TICKS = 100;
  * (`decideActivity`) overrides the random bias and routes the agent to a
  * venue hosting the chosen activity, and arrival applies the activity's
  * catalog relief.
+ *
+ * When the caller feeds an hour of day through {@link PopulationSim.step},
+ * the daily-rhythm schedule (`src/sim/decision/schedule.ts`) shapes the
+ * ordinary decisions instead of the plain home/work/errand roll: commutes
+ * dominate the morning bands, meals and errands the midday, leisure and
+ * homecoming the evening, sleep the small hours — modulated per citizen by
+ * their personality. A need held critical for a full simulated day also
+ * fires a consequence: an energy penalty in the citizen's needs and a push
+ * toward forced relief, journaled through {@link consequencesOf}.
  *
  * Determinism: agents step in registration order, each with its own seeded
  * stream, and scheduler phases are pure functions of their inputs, so the
@@ -389,6 +483,17 @@ export class PopulationSim {
     ((citizenId: string, tick: number) => boolean) | null;
   private deferredUpdateCount = 0;
   private simSeconds = 0;
+  /**
+   * Hour of day the caller last fed through {@link PopulationSim.step};
+   * null when no hour was supplied, which keeps the loop on its
+   * unscheduled home/work/errand behavior.
+   */
+  private currentHour: number | null = null;
+  /** Per-activity building lists the scheduled errands pick venues from. */
+  private readonly hostsByActivity: ReadonlyMap<
+    ActivityId,
+    { readonly all: readonly string[]; readonly novel: readonly string[] }
+  >;
 
   constructor(world: ScaleCityWorld, options: PopulationSimOptions = {}) {
     this.world = world;
@@ -419,6 +524,24 @@ export class PopulationSim {
       this.entrances.insert(building.id, building.entryPoint);
     }
 
+    // Venue lists per catalog activity, precomputed once: "novel" holds the
+    // civic-hosted subset adventurous citizens tilt toward.
+    const hosts = new Map<ActivityId, { all: string[]; novel: string[] }>();
+    for (const activity of ACTIVITY_CATALOG) {
+      const all: string[] = [];
+      const novel: string[] = [];
+      for (const view of this.candidateViews) {
+        if (activity.hostBuildingTypes.includes(view.type)) {
+          all.push(view.id);
+          if (view.type === "civic") {
+            novel.push(view.id);
+          }
+        }
+      }
+      hosts.set(activity.id, { all, novel });
+    }
+    this.hostsByActivity = hosts;
+
     const decideInterval = options.decideIntervalTicks ?? 12;
     this.scheduler = new CadenceScheduler({ salt: "population" });
     this.scheduler.defineSystem("decide", decideInterval);
@@ -426,6 +549,13 @@ export class PopulationSim {
     const rand = createRng(world.seed, "population-sim");
     for (const citizen of world.citizens) {
       this.scheduler.register(citizen.id);
+      const personality = readPersonality(citizen);
+      // Sticky routine preferences come from their own labelled stream so
+      // the behavioral draws never perturb the agent's movement stream.
+      const routineRand = createRng(
+        world.seed ^ hashText(citizen.id),
+        "routine-preferences"
+      );
       const agent: Agent = {
         citizen,
         rng: createRng(world.seed ^ hashText(citizen.id), "agent"),
@@ -440,8 +570,17 @@ export class PopulationSim {
         missedDecision: false,
         journeys: [],
         arrivals: [],
+        consequences: [],
         currentKind: null,
         currentDestinationId: null,
+        atBuildingId: citizen.homeBuildingId,
+        scheduledTrip: false,
+        criticalDurations: zeroCriticalDurations(),
+        pendingForcedNeed: null,
+        followsWorkPlan:
+          routineRand.next() < workAdherenceProbability(personality),
+        prefersNovelVenues:
+          routineRand.next() < noveltySeekingProbability(personality),
         decisionIndex: 0,
         activeActivityId: null,
         cooldownUntil: 0,
@@ -479,6 +618,15 @@ export class PopulationSim {
   }
 
   /**
+   * Unmet-need consequences recorded for one citizen, oldest first; empty
+   * for an unknown id or until a need stays critical for a full simulated
+   * day. Bounded by the same configured limit as the other journals.
+   */
+  consequencesOf(citizenId: string): readonly CitizenConsequenceRecord[] {
+    return [...(this.agentsById.get(citizenId)?.consequences ?? [])];
+  }
+
+  /**
    * What the citizen is doing right now, or null for an unknown id: the
    * journey kind and destination while walking, idle between journeys.
    */
@@ -512,11 +660,23 @@ export class PopulationSim {
     this.scheduler.defineSystem("decide", intervalTicks);
   }
 
-  /** Advances every agent by `dt` seconds on the given tick. */
-  step(dt: number, tick: number): void {
+  /**
+   * Advances every agent by `dt` seconds on the given tick. When
+   * `hourOfDay` is supplied, the daily-rhythm schedule shapes ordinary
+   * decisions from that hour; without it the loop keeps its unscheduled
+   * home/work/errand behavior.
+   */
+  step(dt: number, tick: number, hourOfDay?: number): void {
     if (!Number.isFinite(dt) || dt < 0) {
       throw new RangeError(`dt must be a non-negative finite number`);
     }
+    if (hourOfDay !== undefined && !Number.isFinite(hourOfDay)) {
+      throw new RangeError(
+        `hourOfDay must be a finite number when supplied, got ${String(hourOfDay)}`
+      );
+    }
+    this.currentHour =
+      hourOfDay === undefined ? null : normalizeScheduleHour(hourOfDay);
     this.simSeconds += dt;
     const due = new Set(this.scheduler.dueEntities("decide", tick));
 
@@ -543,7 +703,7 @@ export class PopulationSim {
       // Needs advance with the agent's own simulated time — banked gated
       // seconds included — so a reduced update cadence never mutes urgency.
       if (effectiveDt > 0) {
-        this.advanceNeeds(agent, effectiveDt);
+        this.advanceNeeds(agent, effectiveDt, tick);
       }
 
       if (agent.path === null) {
@@ -606,7 +766,11 @@ export class PopulationSim {
       }
 
       if (agent.segmentIndex >= agent.path.length - 1) {
-        // Arrived: stand still for a fresh random dwell, then re-decide.
+        // Arrived: record the visit, apply the trip's relief once, and
+        // stand still for a fresh dwell before deciding again. A
+        // schedule-committed trip keeps its activity label through the
+        // stay — the citizen is inside working, sleeping, or running the
+        // errand — while an unscheduled trip resets to idle as before.
         if (agent.currentDestinationId !== null) {
           pushBounded(
             agent.arrivals,
@@ -617,13 +781,23 @@ export class PopulationSim {
             },
             this.journalLimit
           );
+          agent.atBuildingId = agent.currentDestinationId;
         }
+        const arrivedActivityId = agent.activeActivityId;
         this.completeActivity(agent);
+        if (agent.scheduledTrip && arrivedActivityId !== null) {
+          setActivityLabel(agent.citizen, getActivity(arrivedActivityId).label);
+        }
         agent.path = null;
         agent.targetNodeId = null;
         agent.segmentIndex = 0;
         agent.idleSinceTick = tick;
-        agent.dwellTicks = agent.rng.nextInt(MIN_DWELL_TICKS, MAX_DWELL_TICKS);
+        agent.dwellTicks = agent.scheduledTrip
+          ? agent.rng.nextInt(
+              SCHEDULED_MIN_DWELL_TICKS,
+              SCHEDULED_MAX_DWELL_TICKS
+            )
+          : agent.rng.nextInt(MIN_DWELL_TICKS, MAX_DWELL_TICKS);
         agent.currentKind = null;
         agent.currentDestinationId = null;
       }
@@ -635,23 +809,248 @@ export class PopulationSim {
    * failure. Returns true when a journey was committed.
    *
    * A biting need outweighs wandering: once any need reaches the decision
-   * threshold, the utility-AI layer picks an activity and venue first; the
-   * ordinary home/work/errand bias remains as the fallback whenever that
-   * choice yields no usable route.
+   * threshold, the utility-AI layer picks an activity and venue first. When
+   * the caller feeds an hour of day, the daily-rhythm schedule shapes the
+   * ordinary decisions instead of the plain home/work/errand roll; without
+   * an hour that bias remains as before. A decision that commits nothing
+   * while scheduled resets the activity label to "idle": a citizen who
+   * stands around must not claim to be mid-activity.
    */
   private decide(agent: Agent, tick: number): boolean {
+    const started = this.decideOnce(agent, tick);
+    if (!started && this.currentHour !== null) {
+      setActivityLabel(agent.citizen, "idle");
+    }
+    return started;
+  }
+
+  /** The full priority chain for one decision opportunity. */
+  private decideOnce(agent: Agent, tick: number): boolean {
     if (this.simSeconds < agent.cooldownUntil) {
       return false;
     }
-    if (this.hasUrgentNeed(agent)) {
+    const forcedNeed = agent.pendingForcedNeed;
+    if (forcedNeed !== null) {
+      // A full day critical has come and gone: the consequence pushes the
+      // citizen toward forced relief of that need, past the urgency floor
+      // and the dwell. A failed attempt cools down and retries later.
+      if (this.decideForNeed(agent, tick, forcedReliefNeeds(forcedNeed))) {
+        agent.pendingForcedNeed = null;
+        return true;
+      }
+      agent.cooldownUntil = this.simSeconds + NEED_FAILURE_COOLDOWN_SECONDS;
+    }
+    if (this.hasUrgentNeed(agent, this.urgencyFloor())) {
       if (this.decideForNeed(agent, tick)) {
         return true;
       }
       // No venue or route carried the chosen activity: back off briefly so
       // a shut or unaffordable choice cannot freeze the agent in a
-      // fail-decide loop, then let the ordinary bias take over.
+      // fail-decide loop, then let the ordinary plan take over.
       agent.cooldownUntil = this.simSeconds + NEED_FAILURE_COOLDOWN_SECONDS;
     }
+    if (this.currentHour !== null) {
+      const scheduled = this.decideBySchedule(agent, tick);
+      if (scheduled !== null) {
+        return scheduled;
+      }
+    }
+    return this.decideByBias(agent, tick);
+  }
+
+  /**
+   * The daily-rhythm branch: what the current phase plans decides where a
+   * scheduled citizen goes — anchors are stayed at, commutes and homecomings
+   * head for the anchor, out-and-about phases pick a personality-tilted
+   * errand. Returns null when the plan names no feasible move, so the
+   * caller falls back to the unscheduled bias.
+   */
+  private decideBySchedule(agent: Agent, tick: number): boolean | null {
+    const hour = this.currentHour;
+    if (hour === null) {
+      return null;
+    }
+    const phase = dayPhaseAt(hour);
+    const plan = planForPhase(phase);
+    const personality = readPersonality(agent.citizen);
+
+    if (plan.trip === "work") {
+      const workId = agent.citizen.workBuildingId;
+      if (workId === null || !agent.followsWorkPlan) {
+        // Skipping the workplace: run a midday-style errand instead.
+        return this.startScheduledErrand(agent, tick, "midday", personality);
+      }
+      if (agent.atBuildingId === workId) {
+        this.refreshStay(agent, "work");
+        return true;
+      }
+      return this.startScheduledTrip(agent, tick, "work", workId, "work");
+    }
+
+    if (plan.trip === "home") {
+      const homeId = agent.citizen.homeBuildingId;
+      if (homeId === null) {
+        return null;
+      }
+      const activityId = plan.activity ?? "rest";
+      if (agent.atBuildingId === homeId) {
+        this.refreshStay(agent, activityId);
+        return true;
+      }
+      return this.startScheduledTrip(agent, tick, "home", homeId, activityId);
+    }
+
+    return this.startScheduledErrand(agent, tick, phase, personality);
+  }
+
+  /** Commits a scheduled trip toward one anchor building, performing `activityId`. */
+  private startScheduledTrip(
+    agent: Agent,
+    tick: number,
+    kind: JourneyKind,
+    destinationBuildingId: string,
+    activityId: ActivityId
+  ): boolean | null {
+    const targetNode = this.resolveEntryNode(destinationBuildingId);
+    if (targetNode === null) {
+      return null;
+    }
+    const started = this.startJourney(
+      agent,
+      tick,
+      targetNode,
+      kind,
+      destinationBuildingId,
+      activityId,
+      true
+    );
+    return started ? true : null;
+  }
+
+  /** Picks and commits one scheduled errand for an out-and-about phase. */
+  private startScheduledErrand(
+    agent: Agent,
+    tick: number,
+    phase: DayPhase,
+    personality: CitizenPersonality | null
+  ): boolean | null {
+    const activityId = chooseErrandActivity(
+      phase,
+      personality,
+      agent.rng.next()
+    );
+    const venueId = this.pickErrandVenue(agent, activityId);
+    if (venueId === null) {
+      return null;
+    }
+    const targetNode = this.resolveEntryNode(venueId);
+    if (targetNode === null) {
+      return null;
+    }
+    const started = this.startJourney(
+      agent,
+      tick,
+      targetNode,
+      "errand",
+      venueId,
+      activityId,
+      true
+    );
+    return started ? true : null;
+  }
+
+  /**
+   * Extends the stay of a citizen already at the phase anchor: the dwell
+   * renews and the activity label keeps showing what they are doing inside,
+   * so workers and sleepers read as busy rather than idle.
+   */
+  private refreshStay(agent: Agent, activityId: ActivityId): void {
+    const stay =
+      activityId === "work"
+        ? ({ min: WORK_STAY_MIN_TICKS, max: WORK_STAY_MAX_TICKS } as const)
+        : ({ min: HOME_STAY_MIN_TICKS, max: HOME_STAY_MAX_TICKS } as const);
+    agent.dwellTicks = agent.rng.nextInt(stay.min, stay.max);
+    setActivityLabel(agent.citizen, getActivity(activityId).label);
+  }
+
+  /**
+   * Venue for one scheduled errand: a building that hosts the chosen
+   * activity, preferring entrances near the citizen. Adventurous citizens
+   * tilt toward the novel civic-hosted subset when the city offers one.
+   */
+  private pickErrandVenue(agent: Agent, activityId: ActivityId): string | null {
+    const hosts = this.hostsByActivity.get(activityId);
+    if (hosts === undefined) {
+      return null;
+    }
+    const primary =
+      agent.prefersNovelVenues && hosts.novel.length > 0
+        ? hosts.novel
+        : hosts.all;
+    const away = primary.filter((id) => id !== agent.atBuildingId);
+    const candidates = away.length > 0 ? away : primary;
+    const nearby = new Set(
+      this.entrances.queryRadius(agent.citizen.position, this.errandRadius)
+    );
+    const nearHits = candidates.filter((id) => nearby.has(id));
+    const pool = nearHits.length > 0 ? nearHits : candidates;
+    return agent.rng.pick(pool);
+  }
+
+  /**
+   * Commits one journey: walks the route from the nearest navigation node
+   * to the target's entry node and records the observable decision only
+   * once the route actually exists to carry it out. Returns false when no
+   * route carries it.
+   */
+  private startJourney(
+    agent: Agent,
+    tick: number,
+    targetNode: string,
+    kind: JourneyKind,
+    destinationBuildingId: string | null,
+    activityId: ActivityId | null,
+    scheduled: boolean
+  ): boolean {
+    const startNode = findNearestNode(this.graph, agent.citizen.position);
+    if (startNode === null || startNode === targetNode) {
+      return false;
+    }
+    const path = findPath(this.graph, startNode, targetNode);
+    if (path === null || path.length < 2) {
+      return false;
+    }
+    agent.path = path;
+    agent.segmentIndex = 0;
+    agent.targetNodeId = targetNode;
+    agent.idleSinceTick = null;
+    agent.currentKind = kind;
+    agent.currentDestinationId = destinationBuildingId;
+    agent.activeActivityId = activityId;
+    agent.scheduledTrip = scheduled;
+    agent.atBuildingId = null;
+    if (destinationBuildingId !== null) {
+      pushBounded(
+        agent.journeys,
+        { tick, time: this.simSeconds, kind, destinationBuildingId },
+        this.journalLimit
+      );
+    }
+    if (activityId !== null) {
+      // The label rides on the citizen entity so observers see what the
+      // decision committed to while the trip is underway and through the
+      // stay that follows.
+      setActivityLabel(agent.citizen, getActivity(activityId).label);
+    }
+    return true;
+  }
+
+  /**
+   * The unscheduled branch: the plain home/work/errand roll decisions made
+   * before the daily rhythm existed, kept as the fallback whenever a
+   * scheduled or need-driven choice yields no usable route.
+   */
+  private decideByBias(agent: Agent, tick: number): boolean {
     const roll = agent.rng.next();
     let targetNode: string | null = null;
     let kind: JourneyKind = "errand";
@@ -677,38 +1076,22 @@ export class PopulationSim {
     if (targetNode === null) {
       return false;
     }
-
-    const startNode = findNearestNode(this.graph, agent.citizen.position);
-    if (startNode === null || startNode === targetNode) {
-      return false;
-    }
-    const path = findPath(this.graph, startNode, targetNode);
-    if (path === null || path.length < 2) {
-      return false;
-    }
-    agent.path = path;
-    agent.segmentIndex = 0;
-    agent.targetNodeId = targetNode;
-    agent.idleSinceTick = null;
-    agent.currentKind = kind;
-    agent.currentDestinationId = destinationBuildingId;
-    if (destinationBuildingId !== null) {
-      // A committed journey is the observable decision: record what the
-      // citizen chose only once the route actually exists to carry it out.
-      pushBounded(
-        agent.journeys,
-        { tick, time: this.simSeconds, kind, destinationBuildingId },
-        this.journalLimit
-      );
-    }
-    return true;
+    return this.startJourney(
+      agent,
+      tick,
+      targetNode,
+      kind,
+      destinationBuildingId,
+      null,
+      false
+    );
   }
 
   /** True when any need has reached the urgency floor for acting on it. */
-  private hasUrgentNeed(agent: Agent): boolean {
+  private hasUrgentNeed(agent: Agent, floor: number): boolean {
     const needs = agent.citizen.needs as Record<NeedKey, number>;
     for (const key of NEED_KEYS) {
-      if (needs[key] >= NEED_DECISION_THRESHOLD) {
+      if (needs[key] >= floor) {
         return true;
       }
     }
@@ -716,14 +1099,47 @@ export class PopulationSim {
   }
 
   /**
+   * The urgency floor ordinary needs must cross this tick. Out-and-about
+   * phases (midday, evening leisure) keep the standard decision threshold,
+   * so needs freely shape which errands run. Planned-anchor phases weigh
+   * the plan first: a commute, shift, or homecoming yields only to a need
+   * that is clearly pressing, and the small hours yield only to a critical
+   * need — otherwise chronic mild urgency would strand the daily rhythm in
+   * permanent need-chasing.
+   */
+  private urgencyFloor(): number {
+    if (this.currentHour === null) {
+      return NEED_DECISION_THRESHOLD;
+    }
+    switch (dayPhaseAt(this.currentHour)) {
+      case "sleep":
+        return Math.max(NEED_DECISION_THRESHOLD, NEED_CRITICAL_URGENCY);
+      case "commute":
+      case "work":
+      case "homebound":
+        return PLANNED_TRIP_URGENCY;
+      default:
+        return NEED_DECISION_THRESHOLD;
+    }
+  }
+
+  /**
    * Routes one urgent agent toward the venue the utility-AI decision chose
    * for it; returns false when the decision names no reachable venue, which
    * the caller cools down and falls back from. Pure decision input:
    * candidates, money, personality, and seeds all come from deterministic
-   * world state.
+   * world state. `needsOverride` replaces the citizen's needs for the
+   * scoring pass only — the forced-relief consequence uses it to make one
+   * critical need dominate the choice.
    */
-  private decideForNeed(agent: Agent, tick: number): boolean {
-    const decision = decideActivity(this.buildNeedContext(agent));
+  private decideForNeed(
+    agent: Agent,
+    tick: number,
+    needsOverride?: Record<NeedKey, number>
+  ): boolean {
+    const decision = decideActivity(
+      this.buildNeedContext(agent, needsOverride)
+    );
     agent.decisionIndex += 1;
     if (decision.destinationBuildingId === null) {
       return false;
@@ -732,48 +1148,28 @@ export class PopulationSim {
     if (targetNode === null) {
       return false;
     }
-    const startNode = findNearestNode(this.graph, agent.citizen.position);
-    if (startNode === null || startNode === targetNode) {
-      return false;
-    }
-    const path = findPath(this.graph, startNode, targetNode);
-    if (path === null || path.length < 2) {
-      return false;
-    }
-    agent.path = path;
-    agent.segmentIndex = 0;
-    agent.targetNodeId = targetNode;
-    agent.idleSinceTick = null;
-    agent.currentKind = "errand";
-    agent.currentDestinationId = decision.destinationBuildingId;
-    agent.activeActivityId = decision.activityId;
-    // The label rides on the citizen entity so observers see what the
-    // decision committed to while the trip is underway.
-    const mutable = agent.citizen as unknown as {
-      currentActivity: string | null;
-    };
-    mutable.currentActivity = getActivity(decision.activityId).label;
-    pushBounded(
-      agent.journeys,
-      {
-        tick,
-        time: this.simSeconds,
-        kind: "errand",
-        destinationBuildingId: decision.destinationBuildingId,
-      },
-      this.journalLimit
+    return this.startJourney(
+      agent,
+      tick,
+      targetNode,
+      "errand",
+      decision.destinationBuildingId,
+      decision.activityId,
+      this.currentHour !== null
     );
-    return true;
   }
 
   /** Builds the pure decision context for one urgent, idle agent. */
-  private buildNeedContext(agent: Agent): DecisionContext {
+  private buildNeedContext(
+    agent: Agent,
+    needsOverride?: Record<NeedKey, number>
+  ): DecisionContext {
     const extended = agent.citizen as unknown as {
       identity?: { appearanceSeed?: number };
       personality?: CitizenPersonality | null;
     };
     return {
-      needs: agent.citizen.needs as Record<NeedKey, number>,
+      needs: needsOverride ?? (agent.citizen.needs as Record<NeedKey, number>),
       personality: extended.personality ?? null,
       homeBuildingId: agent.citizen.homeBuildingId,
       workBuildingId: agent.citizen.workBuildingId,
@@ -784,14 +1180,55 @@ export class PopulationSim {
     };
   }
 
-  /** Advances one agent's needs by its own simulated seconds. */
-  private advanceNeeds(agent: Agent, dt: number): void {
+  /**
+   * Advances one agent's needs by its own simulated seconds, then runs the
+   * critical-duration tracker: a need held critical for a full simulated
+   * day fires its consequence — the energy penalty written into the
+   * citizen's needs and the push toward forced relief.
+   */
+  private advanceNeeds(agent: Agent, dt: number, tick: number): void {
     const next = accumulateNeeds(
       agent.citizen.needs as Record<NeedKey, number>,
       dt,
       DEFAULT_NEED_CONFIG
     );
     this.writeNeeds(agent, next);
+    const advanced = advanceCriticalDurations(
+      agent.criticalDurations,
+      next,
+      dt
+    );
+    agent.criticalDurations = advanced.durations;
+    for (const need of advanced.fired) {
+      this.applyUnmetNeedConsequence(agent, need, tick);
+    }
+  }
+
+  /**
+   * One fired unmet-need consequence: journal the event, write the energy
+   * penalty into the citizen's needs, and queue forced relief of the need
+   * for the next decision opportunity.
+   */
+  private applyUnmetNeedConsequence(
+    agent: Agent,
+    need: NeedKey,
+    tick: number
+  ): void {
+    pushBounded(
+      agent.consequences,
+      { tick, time: this.simSeconds, need },
+      this.journalLimit
+    );
+    const current = agent.citizen.needs as Record<NeedKey, number>;
+    const penalized = { ...current };
+    penalized.energy = Math.min(
+      DEFAULT_NEED_CONFIG.energy.upper,
+      penalized.energy + UNMET_NEED_ENERGY_PENALTY
+    );
+    this.writeNeeds(agent, penalized);
+    if (agent.pendingForcedNeed === null) {
+      agent.pendingForcedNeed = need;
+    }
   }
 
   /**
@@ -891,6 +1328,38 @@ function hashText(text: string): number {
     hash = Math.imul(hash, 0x01000193);
   }
   return hash >>> 0;
+}
+
+/** Reads the citizen's personality traits, when the entity carries them. */
+function readPersonality(citizen: Citizen): CitizenPersonality | null {
+  const extended = citizen as unknown as {
+    personality?: CitizenPersonality | null;
+  };
+  return extended.personality ?? null;
+}
+
+/** Writes the observable activity label on the frozen citizen entity. */
+function setActivityLabel(citizen: Citizen, label: string): void {
+  const mutable = citizen as unknown as { currentActivity: string | null };
+  mutable.currentActivity = label;
+}
+
+/**
+ * Synthetic needs for a forced-relief trip: every need satisfied except
+ * the one that fired its consequence, sitting at maximum urgency so the
+ * utility-AI choice is unambiguously the activity that relieves it.
+ */
+function forcedReliefNeeds(need: NeedKey): Record<NeedKey, number> {
+  const zeros: Record<NeedKey, number> = {
+    hunger: 0,
+    thirst: 0,
+    energy: 0,
+    hygiene: 0,
+    comfort: 0,
+    social: 0,
+    leisure: 0,
+  };
+  return { ...zeros, [need]: 1 };
 }
 
 /**

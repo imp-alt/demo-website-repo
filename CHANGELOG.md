@@ -10,6 +10,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Citizens now live out varied daily routines shaped by personality and the
+  clock: mornings turn work-bound, midday fills with meals and errands,
+  evenings lean toward leisure before people drift home, and the small hours
+  sleep. Adventurous residents seek out novel venues more often, and a need
+  left critical for a full day costs the citizen measurable energy and drives
+  them to seek relief.
+
 - The live city now renders as a real 3D landscape: an elevation mesh colored
   by biome — green plains, darker woods, rocky hills — a translucent river
   sheet catching the light, and thousands of instanced trees and rocks
