@@ -1,14 +1,22 @@
 import * as THREE from "three";
 import { addGeneratedBuildings } from "../../buildings/placement-meshes.js";
 import { graphToRoadLayout } from "../../nav/roads.js";
+import type { RoadLayout } from "../../world/roads-types.js";
+import type { BuildingPlacement } from "../../world/generation/types.js";
 import {
   ACCENT_SIGN,
   ACCENT_WINDOW,
   VEGETATION_FOLIAGE,
 } from "../../render/palette.js";
 import { CitizenCrowdRenderer } from "../../render/crowd.js";
+import {
+  buildTerrain,
+  type TerrainHandles,
+} from "../../render/terrain/index.js";
 import type { LiveWorld } from "../../sim/live-world.js";
 import type { VehiclePurpose } from "../../sim/vehicles/index.js";
+import { createTerrainQueries } from "../../world/terrain/index.js";
+import type { TerrainData } from "../../world/terrain/types.js";
 import { buildStreetFurniture } from "../../world/furniture/furniture.js";
 import { buildVegetation } from "../../world/vegetation/vegetation.js";
 import { buildRoadNetwork } from "../../world/roads.js";
@@ -23,6 +31,17 @@ export const VEHICLE_MESH_Y_OFFSET = VEHICLE_BODY_HEIGHT / 2 + 0.06;
 const FURNITURE_SEED = 20250214;
 const VEGETATION_SEED = 777001;
 
+// Scatter keeps this much clearance around every building footprint and road
+// corridor, so trees and rocks never pierce the built city.
+const BUILDING_CLEARANCE = 7;
+const ROAD_CLEARANCE = 3;
+
+/** Options for {@link buildSceneContent}. */
+export interface SceneContentOptions {
+  /** Side length of the ground the terrain layer covers; matches the scene extent. */
+  readonly groundSide: number;
+}
+
 /** Mesh handles the frame loop needs to keep in sync with simulation state. */
 export interface SceneContent {
   /** Instanced building group whose mesh names resolve placement ids. */
@@ -33,26 +52,41 @@ export interface SceneContent {
   readonly vehicleMeshes: ReadonlyMap<string, THREE.Mesh>;
   /** One mesh per registered bus, keyed by bus id. */
   readonly busMeshes: ReadonlyMap<string, THREE.Mesh>;
+  /** Handles to the terrain layer; the owning view disposes them on destroy. */
+  readonly terrain: TerrainHandles;
+  /** Terrain elevation at a world position; datum outside the generated map. */
+  readonly heightAt: (x: number, z: number) => number;
 }
 
 /**
- * Builds all static and entity scene content for the live world: road
- * network, street furniture, vegetation, generated building meshes, vehicle
- * and bus meshes, and the citizen crowd. Everything here is deterministic
- * from the world and the fixed scene seeds, so the same world always
- * renders the same city.
+ * Builds all static and entity scene content for the live world: the terrain
+ * landscape, road network, street furniture, vegetation, generated building
+ * meshes, vehicle and bus meshes, and the citizen crowd. Everything here is
+ * deterministic from the world and the fixed scene seeds, so the same world
+ * always renders the same city. Static content rests on the terrain: every
+ * rendered mesh is lifted to `heightAt` on render-side copies only — the
+ * navigation graph and simulation entities stay at their authoritative data.
  */
 export function buildSceneContent(
   scene: THREE.Scene,
-  world: LiveWorld
+  world: LiveWorld,
+  options: SceneContentOptions
 ): SceneContent {
+  const { city } = world.scaleWorld;
+  const terrainData = city.terrain;
+  const queries = createTerrainQueries(terrainData);
+
   // Road network, street furniture, and vegetation from the generated graph.
   // All three are deterministic from the layout and seeded above, so the
   // same world always renders the same streetscape.
   const roadLayout = graphToRoadLayout(world.scaleWorld.navGraph);
-  buildRoadNetwork(scene, world.scaleWorld.navGraph);
-  buildStreetFurniture(scene, roadLayout, FURNITURE_SEED);
-  buildVegetation(scene, roadLayout, VEGETATION_SEED);
+  const roadGroup = buildRoadNetwork(scene, world.scaleWorld.navGraph);
+  const furnitureGroup = buildStreetFurniture(
+    scene,
+    roadLayout,
+    FURNITURE_SEED
+  );
+  const vegetationGroup = buildVegetation(scene, roadLayout, VEGETATION_SEED);
 
   // Every generated placement becomes its typed building entity mesh; seeds
   // derive from placement ids, so one city always looks the same. Districts
@@ -60,9 +94,33 @@ export function buildSceneContent(
   // read each neighbourhood's kind.
   const buildingsGroup = addGeneratedBuildings(
     scene,
-    world.scaleWorld.city.buildings,
-    world.scaleWorld.city.districts
+    city.buildings,
+    city.districts
   );
+
+  // The terrain landscape: continuous biome-colored mesh, river water sheet,
+  // and seeded tree/rock scatter kept clear of buildings and roads.
+  const terrain = buildTerrain(scene, terrainData, queries, {
+    side: options.groundSide,
+    seed: world.scaleWorld.seed,
+    isBlocked: createScatterBlocker(terrainData, city.buildings, roadLayout),
+  });
+
+  // Lift the rendered static content onto the landscape. Each builder adds
+  // its group untransformed at the scene root, so a mesh's local coordinates
+  // are world coordinates and the lift reads straight off position.
+  liftToTerrain(roadGroup, queries.heightAt);
+  liftToTerrain(furnitureGroup, queries.heightAt);
+  liftToTerrain(vegetationGroup, queries.heightAt);
+  // Buildings move as whole units: one placement group per building, shifted
+  // by the elevation under its anchor so nothing skews across a slope.
+  buildingsGroup.children.forEach((child, index) => {
+    const placement = city.buildings[index] as BuildingPlacement;
+    child.position.y = queries.heightAt(
+      placement.position.x,
+      placement.position.z
+    );
+  });
 
   // One box geometry and one material per vehicle purpose, shared by every
   // vehicle and bus mesh: the bodies are identical shapes differing only by
@@ -138,7 +196,143 @@ export function buildSceneContent(
     busMeshes.set(id, mesh);
   }
 
-  const crowd = new CitizenCrowdRenderer(scene, world.scaleWorld.citizens);
+  const crowd = new CitizenCrowdRenderer(scene, world.scaleWorld.citizens, {
+    elevationAt: queries.heightAt,
+  });
 
-  return { buildingsGroup, crowd, vehicleMeshes, busMeshes };
+  return {
+    buildingsGroup,
+    crowd,
+    vehicleMeshes,
+    busMeshes,
+    terrain,
+    heightAt: queries.heightAt,
+  };
+}
+
+/**
+ * Marks every terrain cell a prop must not occupy: building footprints and
+ * the full road corridors (segments, pavements, intersections). Cells are
+ * keyed integers over the map grid; positions outside the map block nothing.
+ */
+function createScatterBlocker(
+  data: TerrainData,
+  placements: readonly BuildingPlacement[],
+  layout: RoadLayout
+): (x: number, z: number) => boolean {
+  const blocked = new Set<number>();
+
+  const markDisc = (x: number, z: number, radius: number): void => {
+    const minCol = Math.floor((x - radius - data.originX) / data.cellSize);
+    const maxCol = Math.floor((x + radius - data.originX) / data.cellSize);
+    const minRow = Math.floor((z - radius - data.originZ) / data.cellSize);
+    const maxRow = Math.floor((z + radius - data.originZ) / data.cellSize);
+    for (let row = minRow; row <= maxRow; row++) {
+      if (row < 0 || row >= data.rows) continue;
+      for (let col = minCol; col <= maxCol; col++) {
+        if (col < 0 || col >= data.columns) continue;
+        const centerX = data.originX + (col + 0.5) * data.cellSize;
+        const centerZ = data.originZ + (row + 0.5) * data.cellSize;
+        const dx = centerX - x;
+        const dz = centerZ - z;
+        if (dx * dx + dz * dz <= radius * radius) {
+          blocked.add(row * data.columns + col);
+        }
+      }
+    }
+  };
+
+  for (const placement of placements) {
+    markDisc(placement.position.x, placement.position.z, BUILDING_CLEARANCE);
+  }
+
+  // Sample each corridor finely enough that no cell slips between samples.
+  const step = data.cellSize / 2;
+  const markCorridor = (
+    from: { x: number; z: number },
+    to: { x: number; z: number },
+    halfWidth: number
+  ): void => {
+    const dx = to.x - from.x;
+    const dz = to.z - from.z;
+    const length = Math.hypot(dx, dz);
+    const samples = Math.max(1, Math.ceil(length / step));
+    for (let i = 0; i <= samples; i++) {
+      const t = i / samples;
+      markDisc(from.x + dx * t, from.z + dz * t, halfWidth + ROAD_CLEARANCE);
+    }
+  };
+
+  for (const segment of layout.segments) {
+    markCorridor(segment.fromPosition, segment.toPosition, segment.width / 2);
+  }
+  for (const pavement of layout.pavements) {
+    markCorridor(
+      pavement.fromPosition,
+      pavement.toPosition,
+      pavement.width / 2
+    );
+  }
+  for (const intersection of layout.intersections) {
+    markDisc(
+      intersection.position.x,
+      intersection.position.z,
+      intersection.width / 2
+    );
+  }
+
+  return (x: number, z: number): boolean => {
+    const col = Math.floor((x - data.originX) / data.cellSize);
+    const row = Math.floor((z - data.originZ) / data.cellSize);
+    if (col < 0 || col >= data.columns || row < 0 || row >= data.rows) {
+      return false;
+    }
+    return blocked.has(row * data.columns + col);
+  };
+}
+
+/**
+ * Raises every mesh under `root` onto the terrain: plain meshes shift their
+ * position, baked-matrix meshes recompose their matrix, and instanced meshes
+ * lift each instance individually. Groups reach here untransformed, so local
+ * coordinates are world coordinates throughout.
+ */
+function liftToTerrain(
+  root: THREE.Object3D,
+  heightAt: (x: number, z: number) => number
+): void {
+  const matrix = new THREE.Matrix4();
+  const position = new THREE.Vector3();
+  const quaternion = new THREE.Quaternion();
+  const scale = new THREE.Vector3();
+
+  root.traverse((node) => {
+    const instanced = node as THREE.InstancedMesh;
+    if (instanced.isInstancedMesh) {
+      for (let index = 0; index < instanced.count; index++) {
+        instanced.getMatrixAt(index, matrix);
+        matrix.decompose(position, quaternion, scale);
+        position.y += heightAt(position.x, position.z);
+        matrix.compose(position, quaternion, scale);
+        instanced.setMatrixAt(index, matrix);
+      }
+      instanced.instanceMatrix.needsUpdate = true;
+      instanced.computeBoundingSphere();
+      return;
+    }
+    const mesh = node as THREE.Mesh;
+    if (!mesh.isMesh) {
+      return;
+    }
+    if (mesh.matrixAutoUpdate) {
+      mesh.position.y += heightAt(mesh.position.x, mesh.position.z);
+      return;
+    }
+    // Baked-matrix meshes carry their world transform in `matrix`.
+    mesh.matrix.decompose(position, quaternion, scale);
+    position.y += heightAt(position.x, position.z);
+    matrix.compose(position, quaternion, scale);
+    mesh.matrix.copy(matrix);
+    mesh.matrixWorldNeedsUpdate = true;
+  });
 }

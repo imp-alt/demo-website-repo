@@ -10,11 +10,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The live city now renders as a real 3D landscape: an elevation mesh colored
+  by biome — green plains, darker woods, rocky hills — a translucent river
+  sheet catching the light, and thousands of instanced trees and rocks
+  scattered deterministically across the countryside, with roads, buildings,
+  citizens, and vehicles resting on the terrain instead of a flat plane.
+
 - City roads now read as a real network: a dense highway-and-arterial core
   thins into residential streets outward and dirt roads at the rural edge,
   sidewalks line the streets, every river crossing carries a bridge, and
   generated roads follow the terrain's elevation.
-
 - Worlds can now grow terrain: a seeded world generates rolling hills,
   open plains, woods, and a river carved continuously across the map, with
   every cell reporting its elevation and whether it may be built on or
