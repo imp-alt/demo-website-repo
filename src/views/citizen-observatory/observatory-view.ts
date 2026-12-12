@@ -1,5 +1,9 @@
 import type { LiveWorld } from "../../sim/live-world.js";
-import { createObservation, type CitizenObservation } from "./observation.js";
+import {
+  createObservation,
+  type CitizenObservation,
+  type NeedView,
+} from "./observation.js";
 
 // A backgrounded tab returns one huge elapsed gap; clamping it keeps the
 // fixed-tick clock from firing a catch-up storm of full-population steps.
@@ -50,6 +54,17 @@ const ROW_BUTTON_STYLE = [
   "padding:4px 8px",
   "cursor:pointer",
 ].join(";");
+
+// The status subline under each roster name: top unmet need plus current
+// activity, refreshed in place so the list never flickers or loses focus.
+const ROSTER_STATUS_STYLE =
+  "display:block;font-size:11px;color:#57606a;overflow-wrap:anywhere;margin-top:1px";
+
+const NEED_ROW_LABEL_STYLE = "flex:0 0 56px;color:#57606a";
+const NEED_ROW_VALUE_STYLE = "flex:0 0 34px;text-align:right;color:#57606a";
+const NEED_TRACK_STYLE =
+  "flex:1 1 auto;height:6px;border-radius:3px;background:#eaeef2;overflow:hidden";
+const NEED_FILL_COLOR = "#0969da";
 
 const SELECTED_STYLE = "background:#ddf4ff;border-color:#0969da";
 
@@ -204,7 +219,19 @@ export function createCitizenObservatoryView(
   const dossierBody = document.createElement("dl");
   dossierBody.style.cssText =
     "display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin:8px 0 0;font-size:13px";
-  dossierCard.append(dossierTitle, dossierBody);
+
+  // Live need bars under the identity rows: every tracked need, filled to
+  // its urgency, so accumulation reads at a glance instead of as raw numbers.
+  const needsWrap = document.createElement("div");
+  needsWrap.style.cssText = "margin-top:10px;display:none";
+  const needsHeading = document.createElement("h3");
+  needsHeading.textContent = "Needs";
+  needsHeading.style.cssText =
+    "font-size:11px;margin:0 0 4px;text-transform:uppercase;letter-spacing:0.06em;color:#57606a";
+  const needsList = document.createElement("div");
+  needsList.style.cssText = "display:flex;flex-direction:column;gap:3px";
+  needsWrap.append(needsHeading, needsList);
+  dossierCard.append(dossierTitle, dossierBody, needsWrap);
 
   const mapCard = document.createElement("section");
   mapCard.style.cssText = CARD_STYLE;
@@ -250,6 +277,12 @@ export function createCitizenObservatoryView(
 
   const roster = observation.roster();
   const rosterButtons = new Map<string, HTMLButtonElement>();
+  /** Per-row status element, updated in place on the refresh cadence. */
+  const rosterStatuses = new Map<string, HTMLElement>();
+
+  function statusText(topNeedLabel: string, activityLabel: string): string {
+    return `${topNeedLabel} · ${activityLabel}`;
+  }
 
   function renderRoster(): void {
     const query = searchInput.value.trim().toLowerCase();
@@ -262,16 +295,26 @@ export function createCitizenObservatoryView(
 
     rosterList.replaceChildren();
     rosterButtons.clear();
+    rosterStatuses.clear();
     for (const entry of matches.slice(0, ROSTER_ROW_LIMIT)) {
       const item = document.createElement("li");
       const button = document.createElement("button");
       button.type = "button";
       button.style.cssText = ROW_BUTTON_STYLE;
-      button.textContent = entry.name;
+      const nameEl = document.createElement("span");
+      nameEl.textContent = entry.name;
+      const statusEl = document.createElement("span");
+      statusEl.style.cssText = ROSTER_STATUS_STYLE;
+      statusEl.textContent = statusText(
+        entry.topNeedLabel,
+        entry.activityLabel
+      );
+      button.append(nameEl, statusEl);
       button.addEventListener("click", () => selectCitizen(entry.id));
       item.append(button);
       rosterList.append(item);
       rosterButtons.set(entry.id, button);
+      rosterStatuses.set(entry.id, statusEl);
     }
     applyRosterSelection();
 
@@ -284,6 +327,25 @@ export function createCitizenObservatoryView(
       rosterNote.textContent = `Showing ${ROSTER_ROW_LIMIT} of ${matches.length} matching residents — refine the search to see more.`;
     } else {
       rosterNote.textContent = `${matches.length} of ${roster.length} residents shown.`;
+    }
+  }
+
+  /** Refreshes each visible row's status text in place — no rebuild, no flicker. */
+  function updateRosterStatuses(): void {
+    if (rosterStatuses.size === 0) {
+      return;
+    }
+    const latest = new Map(
+      observation.roster().map((entry) => [entry.id, entry])
+    );
+    for (const [id, statusEl] of rosterStatuses) {
+      const entry = latest.get(id);
+      if (entry !== undefined) {
+        statusEl.textContent = statusText(
+          entry.topNeedLabel,
+          entry.activityLabel
+        );
+      }
     }
   }
 
@@ -324,6 +386,33 @@ export function createCitizenObservatoryView(
     return item;
   }
 
+  /** Renders one bar row per need: label, fill track, and percent value. */
+  function renderNeeds(needs: readonly NeedView[]): void {
+    needsList.replaceChildren();
+    for (const need of needs) {
+      const row = document.createElement("div");
+      row.style.cssText =
+        "display:flex;align-items:center;gap:8px;font-size:12px";
+      const label = document.createElement("span");
+      label.textContent = need.label;
+      label.style.cssText = NEED_ROW_LABEL_STYLE;
+      const percent = Math.round(Math.max(0, Math.min(1, need.value)) * 100);
+      const track = document.createElement("div");
+      // Decorative duplicate of the percent text beside it: screen readers
+      // and quick scans both get the number, the bar just makes it legible.
+      track.setAttribute("aria-hidden", "true");
+      track.style.cssText = NEED_TRACK_STYLE;
+      const fill = document.createElement("div");
+      fill.style.cssText = `height:100%;width:${String(percent)}%;border-radius:3px;background:${NEED_FILL_COLOR}`;
+      track.append(fill);
+      const value = document.createElement("span");
+      value.textContent = `${String(percent)}%`;
+      value.style.cssText = NEED_ROW_VALUE_STYLE;
+      row.append(label, track, value);
+      needsList.append(row);
+    }
+  }
+
   function renderDossier(observationForCitizen: CitizenObservation): void {
     const { dossier } = observationForCitizen;
     dossierTitle.textContent = dossier.name;
@@ -338,6 +427,9 @@ export function createCitizenObservatoryView(
     addRow(dossierBody, "Money", dossier.moneyLabel);
     addRow(dossierBody, "Home", dossier.homeLabel ?? "Unknown");
     addRow(dossierBody, "Workplace", dossier.workLabel ?? "Unemployed");
+    addRow(dossierBody, "Why", dossier.reason);
+    renderNeeds(dossier.needs);
+    needsWrap.style.display = "block";
   }
 
   function renderDecisionFeed(obs: CitizenObservation): void {
@@ -472,6 +564,7 @@ export function createCitizenObservatoryView(
     if (selectedId === null) {
       dossierTitle.textContent = "No citizen selected";
       dossierBody.replaceChildren();
+      needsWrap.style.display = "none";
       renderMap();
       return;
     }
@@ -578,8 +671,10 @@ export function createCitizenObservatoryView(
 
   // Detail panels track live state a few times per second; the bond policy
   // pass runs on the same cadence, so encounters are noted as journeys land.
+  // Roster status lines ride the same timer, refreshed in place.
   const refreshTimer = window.setInterval(() => {
     observation.scanCoDestinations();
+    updateRosterStatuses();
     renderDetails();
   }, REFRESH_INTERVAL_MS);
 

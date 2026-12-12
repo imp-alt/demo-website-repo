@@ -30,6 +30,44 @@ describe("citizen observatory observation layer", () => {
     );
   });
 
+  it("gives every roster line a top need and a current activity", () => {
+    for (const entry of observation.roster()) {
+      // Either fully satisfied or "Label NN%" read straight off the entity.
+      expect(entry.topNeedLabel).toMatch(/^(Needs met|[A-Z][a-z]+ \d{1,3}%)$/);
+      // Either idle, walking toward a labelled destination, or doing a
+      // named activity — never a raw internal value.
+      expect(entry.activityLabel).toMatch(
+        /^(Idle|Walking|Walking to .+|[A-Z][a-z].*)$/
+      );
+    }
+  });
+
+  it("carries all seven needs and a derived reason in the dossier", () => {
+    const citizen = citizenWithJourneys();
+    expect(citizen).toBeDefined();
+    if (citizen === undefined) return;
+
+    const observed = observation.observeCitizen(citizen.id);
+    expect(observed).not.toBeNull();
+    if (observed === null) return;
+
+    expect(observed.dossier.needs.map((need) => need.key)).toEqual([
+      "hunger",
+      "thirst",
+      "energy",
+      "hygiene",
+      "comfort",
+      "social",
+      "leisure",
+    ]);
+    for (const need of observed.dossier.needs) {
+      expect(need.label.length).toBeGreaterThan(0);
+      // Values are fresh from the entity, never cached or invented.
+      expect(need.value).toBe(citizen.needs[need.key] ?? 0);
+    }
+    expect(observed.dossier.reason.length).toBeGreaterThan(0);
+  });
+
   it("builds a dossier with the resident's live identity and place", () => {
     const citizen = citizenWithJourneys();
     expect(citizen).toBeDefined();
@@ -129,5 +167,35 @@ describe("citizen observatory observation layer", () => {
     observation.scanCoDestinations();
     const observed = observation.observeCitizen(world.citizens[0].id);
     expect(observed).not.toBeNull();
+  });
+});
+
+describe("live need visibility evidence", () => {
+  it("shows non-zero needs that rise between two stepped snapshots", () => {
+    const evidenceWorld = createScaleCityWorld({ seed: 7, population: 4 });
+    const evidenceSim = new PopulationSim(evidenceWorld);
+    for (let tick = 1; tick <= 60; tick += 1) {
+      evidenceSim.step(0.1, tick);
+    }
+    const before = evidenceWorld.citizens.map((citizen) => ({
+      id: citizen.id,
+      max: Math.max(...Object.values(citizen.needs)),
+    }));
+    for (let tick = 61; tick <= 120; tick += 1) {
+      evidenceSim.step(0.1, tick);
+    }
+
+    for (const citizen of evidenceWorld.citizens) {
+      // Nothing arrived anywhere in this window, so nothing relieved needs:
+      // accumulation is the only force at work and values must rise.
+      expect(evidenceSim.arrivalsOf(citizen.id)).toHaveLength(0);
+    }
+    for (const [index, citizen] of evidenceWorld.citizens.entries()) {
+      const earlier = before[index];
+      expect(earlier).toBeDefined();
+      const later = Math.max(...Object.values(citizen.needs));
+      expect(later).toBeGreaterThan(earlier?.max ?? 0);
+    }
+    expect(Math.max(...before.map((entry) => entry.max))).toBeGreaterThan(0);
   });
 });

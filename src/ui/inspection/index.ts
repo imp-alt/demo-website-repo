@@ -8,6 +8,8 @@ export type {
 } from "./panel.js";
 export { createInspectionSource } from "./source.js";
 export type {
+  CitizenIntentFacts,
+  CitizenIntentView,
   InspectionContext,
   InspectionSource,
   InspectionSourceOptions,

@@ -16,6 +16,22 @@ export interface InspectionContext {
   readonly hourOfDay: number;
 }
 
+/** Journey facts for one citizen, in the shape the population sim reports. */
+export interface CitizenIntentFacts {
+  /** "walking" while a route is underway, "idle" between journeys. */
+  readonly state: "walking" | "idle";
+  /** The journey kind underway ("home", "work", "errand"), or null. */
+  readonly kind: string | null;
+  /** Target building underway, or null while idle. */
+  readonly destinationBuildingId: string | null;
+}
+
+/** One citizen's current intent with its destination label resolved. */
+export interface CitizenIntentView extends CitizenIntentFacts {
+  /** Display label of the destination building; null when there is none. */
+  readonly destinationLabel: string | null;
+}
+
 /** How the inspection source reaches the live world. */
 export interface InspectionSourceOptions {
   readonly citizens: readonly Citizen[];
@@ -24,6 +40,11 @@ export interface InspectionSourceOptions {
   readonly history: ActivityHistoryTracker;
   /** Called on every read so context never goes stale between ticks. */
   readonly context: () => InspectionContext;
+  /**
+   * Optional live intent reader; without it intents resolve to null and
+   * panels show no heading. Read-only: the source never writes.
+   */
+  readonly intentOf?: (citizenId: string) => CitizenIntentFacts | null;
 }
 
 /**
@@ -44,6 +65,12 @@ export interface InspectionSource {
 
   /** The citizen's recent activities, newest first. */
   getCitizenHistory(id: string, limit?: number): readonly ActivityRecord[];
+
+  /**
+   * One citizen's current intent and walk destination, or null for an
+   * unknown citizen or when the caller wired no intent reader.
+   */
+  getCitizenIntent(id: string): CitizenIntentView | null;
 
   /** The live simulation context for the panel header. */
   getContext(): InspectionContext;
@@ -102,6 +129,25 @@ export function createInspectionSource(
 
     getCitizenHistory(id: string, limit?: number): readonly ActivityRecord[] {
       return options.history.recent(id, limit);
+    },
+
+    getCitizenIntent(id: string): CitizenIntentView | null {
+      if (options.intentOf === undefined || !citizensById.has(id)) {
+        return null;
+      }
+      const facts = options.intentOf(id);
+      if (facts === null) {
+        return null;
+      }
+      let destinationLabel: string | null = null;
+      if (facts.destinationBuildingId !== null) {
+        const building = buildingsById.get(facts.destinationBuildingId);
+        destinationLabel =
+          building === undefined
+            ? facts.destinationBuildingId
+            : building.type.charAt(0).toUpperCase() + building.type.slice(1);
+      }
+      return { ...facts, destinationLabel };
     },
 
     getContext(): InspectionContext {

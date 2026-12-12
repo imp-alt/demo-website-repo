@@ -7,12 +7,18 @@ import {
   installUiStateStyles,
   surfaceStyle,
 } from "../theme.js";
-import type { InspectionContext } from "./source.js";
+import type { CitizenIntentView, InspectionContext } from "./source.js";
 
 /** One labelled line of panel content. */
 export interface PanelRow {
   readonly label: string;
   readonly value: string;
+  /**
+   * When present, the row renders a horizontal bar filled to this
+   * fraction (0–1) beside its value; the percentage text stays the
+   * readable truth and the bar is decorative.
+   */
+  readonly fill?: number;
 }
 
 /** One titled group of rows; `emptyNote` replaces rows when there are none. */
@@ -36,6 +42,8 @@ export type InspectionSubject =
       readonly state: CitizenState;
       /** Recent activities, newest first, as the history tracker reports them. */
       readonly history: readonly ActivityRecord[];
+      /** Current journey facts; absent means no heading is shown. */
+      readonly intent?: CitizenIntentView | null;
     }
   | {
       readonly kind: "building";
@@ -46,6 +54,29 @@ const EMPTY_HISTORY_NOTE = "No recent activity recorded.";
 
 /** Occupant ids listed inline before the rest collapse into a count. */
 const MAX_LISTED_OCCUPANTS = 8;
+
+/** The seven tracked needs, in the canonical order the sim reports them. */
+const NEED_ORDER: readonly string[] = [
+  "hunger",
+  "thirst",
+  "energy",
+  "hygiene",
+  "comfort",
+  "social",
+  "leisure",
+];
+
+/** Bar fill color for every need bar; urgency reads through the percent. */
+const NEED_BAR_FILL = "#a5c8ff";
+const NEED_BAR_TRACK = "rgba(255,255,255,0.14)";
+
+function orderedNeedKeys(needs: Record<string, number>): string[] {
+  const known = NEED_ORDER.filter((key) => key in needs);
+  const extra = Object.keys(needs)
+    .filter((key) => !NEED_ORDER.includes(key))
+    .sort();
+  return [...known, ...extra];
+}
 
 function formatHour(hour: number): string {
   const totalMinutes = Math.floor((((hour % 24) + 24) % 24) * 60);
@@ -81,14 +112,15 @@ function formatOccupants(state: BuildingState): string {
 }
 
 /**
- * The citizen's reason for their current state: the activity they pursue,
- * else their most pressing unmet need, else satisfaction. Derived only from
- * reported entity fields — never invented.
+ * The citizen's reason for their current state, derived only from
+ * reported entity fields — never invented: the most pressing unmet
+ * need, the activity they pursue, and the place they are heading.
  */
-function citizenReason(state: CitizenState): string {
-  if (state.currentActivity !== null && state.currentActivity !== "idle") {
-    return `Pursuing "${state.currentActivity}"`;
-  }
+function citizenReason(
+  state: CitizenState,
+  intent: CitizenIntentView | null | undefined
+): string {
+  const clauses: string[] = [];
   let topNeed: string | null = null;
   let topValue = 0;
   for (const [key, value] of Object.entries(state.needs)) {
@@ -98,15 +130,31 @@ function citizenReason(state: CitizenState): string {
     }
   }
   if (topNeed !== null) {
-    return `"${topNeed}" is the most pressing need (${formatPercent(topValue)})`;
+    clauses.push(
+      `"${topNeed}" is the most pressing need (${formatPercent(topValue)})`
+    );
   }
-  return "All needs satisfied";
+  if (state.currentActivity !== null && state.currentActivity !== "idle") {
+    clauses.push(`Pursuing "${state.currentActivity}"`);
+  }
+  if (
+    intent !== null &&
+    intent !== undefined &&
+    intent.state === "walking" &&
+    intent.destinationLabel !== null
+  ) {
+    clauses.push(`heading to ${intent.destinationLabel}`);
+  }
+  if (clauses.length === 0) {
+    return "All needs satisfied";
+  }
+  return clauses.join("; ");
 }
 
 function citizenSections(
   subject: Extract<InspectionSubject, { kind: "citizen" }>
 ): readonly PanelSection[] {
-  const { state, history } = subject;
+  const { state, history, intent } = subject;
   const historyRows: readonly PanelRow[] = history.map((record) => ({
     label: `+${String(Math.round(record.time))}s`,
     value:
@@ -114,6 +162,22 @@ function citizenSections(
         ? record.activityId
         : `${record.activityId} · ${record.buildingId}`,
   }));
+  const headingLabel =
+    intent !== null &&
+    intent !== undefined &&
+    intent.state === "walking" &&
+    intent.destinationLabel !== null
+      ? intent.destinationLabel
+      : null;
+  const whatRows: PanelRow[] = [
+    {
+      label: "Activity",
+      value: state.currentActivity ?? "Idle",
+    },
+  ];
+  if (headingLabel !== null) {
+    whatRows.push({ label: "Heading", value: headingLabel });
+  }
   return [
     {
       heading: "Who",
@@ -140,24 +204,17 @@ function citizenSections(
         { label: "Position", value: formatPosition(state.position) },
       ],
     },
-    {
-      heading: "What",
-      rows: [
-        {
-          label: "Activity",
-          value: state.currentActivity ?? "Idle",
-        },
-      ],
-    },
+    { heading: "What", rows: whatRows },
     {
       heading: "Why",
-      rows: [{ label: "Reason", value: citizenReason(state) }],
+      rows: [{ label: "Reason", value: citizenReason(state, intent) }],
     },
     {
       heading: "Needs",
-      rows: Object.entries(state.needs).map(([key, value]) => ({
+      rows: orderedNeedKeys(state.needs).map((key) => ({
         label: prettyKind(key),
-        value: formatPercent(value),
+        value: formatPercent(state.needs[key]),
+        fill: Math.max(0, Math.min(1, state.needs[key])),
       })),
       ...(Object.keys(state.needs).length === 0
         ? { emptyNote: "No needs tracked." }
@@ -323,8 +380,23 @@ export class InspectionPanel {
         term.textContent = row.label;
         term.style.cssText = `color:${PANEL_MUTED};white-space:nowrap`;
         const detail = document.createElement("dd");
-        detail.textContent = row.value;
-        detail.style.cssText = "margin:0";
+        detail.style.cssText =
+          "margin:0;display:flex;align-items:center;gap:8px";
+        const valueEl = document.createElement("span");
+        valueEl.textContent = row.value;
+        detail.append(valueEl);
+        if (row.fill !== undefined) {
+          // Decorative duplicate of the percentage text beside it; the
+          // bar makes slow accumulation legible at a glance.
+          const track = document.createElement("div");
+          track.setAttribute("aria-hidden", "true");
+          track.style.cssText = `flex:1 1 auto;height:6px;border-radius:3px;background:${NEED_BAR_TRACK};overflow:hidden`;
+          const fill = document.createElement("div");
+          const percent = Math.round(Math.max(0, Math.min(1, row.fill)) * 100);
+          fill.style.cssText = `height:100%;width:${String(percent)}%;border-radius:3px;background:${NEED_BAR_FILL}`;
+          track.append(fill);
+          detail.append(track);
+        }
         list.append(term, detail);
       }
       this.bodyEl.append(list);

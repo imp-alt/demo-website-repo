@@ -385,6 +385,9 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
     citizens: scaleWorld.citizens,
     buildings: scaleWorld.buildings,
     history: activityHistory,
+    // Read-only seam into the population sim: the panel reports where a
+    // selected citizen is heading without touching any sim internals.
+    intentOf: (citizenId) => world.populationSim.intentOf(citizenId),
     context: () => ({
       tick: world.clock.currentTick,
       tickRate: world.clock.tickRate,
@@ -439,6 +442,7 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
             kind: "citizen",
             state,
             history: inspectionSource.getCitizenHistory(selection.id),
+            intent: inspectionSource.getCitizenIntent(selection.id),
           },
           inspectionSource.getContext()
         )
