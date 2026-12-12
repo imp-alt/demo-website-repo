@@ -75,6 +75,13 @@ current activity, home and work building ids, and an optional personality. The
 in dedicated trackers (`OccupancyTracker` in `src/sim/occupancy.ts`, movement
 helpers in `src/sim/movement.ts`), never in the entities themselves.
 
+When the live world spawns its population, every resident receives a
+personality — sociability, industriousness, adventurousness, each 0–1 — drawn
+deterministically from a dedicated `"personality"` RNG substream so the spawn
+streams stay untouched. The traits shape daily routines (below): industriousness
+raises work-plan adherence, adventurousness tilts errands toward novel civic
+venues, sociability tilts evenings toward socializing.
+
 ### Needs
 
 `src/sim/needs` tracks seven needs — hunger, thirst, energy, hygiene, comfort,
@@ -83,6 +90,13 @@ maximum urgency. Needs start at 0 and rise at a per-need rate per simulated
 second, clamped into configured bounds; the default rates are tuned so every
 need reaches full urgency within roughly 10–40 simulated minutes. Accumulation
 is pure: it returns new values and never mutates the input record.
+
+A need held at or above the critical urgency level (`NEED_CRITICAL_URGENCY`) for
+a full simulated day accumulates into `src/sim/needs/critical.ts`; relief resets
+the streak. When the streak fires, the citizen journals a consequence
+(`consequencesOf`), takes an immediate energy penalty
+(`UNMET_NEED_ENERGY_PENALTY`), and its next decision is a forced relief trip for
+that need, bypassing thresholds, dwell, and cooldown.
 
 ### Utility-AI decisions
 
@@ -105,6 +119,16 @@ Within `CitySimulation`, a citizen cycles idle → walk to destination → stay 
 the activity's duration while the stay relieves the catalog's needs → exit and
 cool down before deciding again.
 
+The live population additionally follows a daily-rhythm schedule
+(`src/sim/decision/schedule.ts`): the hour of day maps to a phase — sleep (small
+hours), commute and work bands, midday errands, evening leisure, homebound — and
+the phase modulates planning by personality (work adherence, novelty-seeking,
+social tilting). A scheduled plan yields to need-driven decisions according to an
+urgency floor: the standard decision threshold during out-and-about phases, a
+higher pressing-need level during planned commutes, shifts, and homecomings, and
+only a critical need breaks into the night's rest — so chronic mild urgency can
+never strand the daily rhythm in permanent need-chasing.
+
 ### Activities, journeys, and occupancy
 
 The concrete activities live in `src/sim/activities` (eat with a reservation
@@ -118,8 +142,12 @@ due, rolls a journey kind — biased toward home and work, otherwise an errand
 targeted at a nearby building entrance found through the spatial grid — paths
 from the nearest navigation node to the target's entry node, and walks the path
 at the walk speed its assembly configured (the live world passes
-`CITY_WALK_SPEED`). Arrivals are recorded, dwell resets randomly, and the citizen
-decides again.
+`CITY_WALK_SPEED`). When the stepper is given the current hour of day, the
+journey roll instead follows the daily-rhythm schedule: workers commute on the
+morning bands, midday runs meals and errands, evenings drift home through
+leisure, and the small hours stay home asleep; without an hour, citizens fall
+back to the plain home/work/errand bias. Arrivals are recorded, dwell resets
+randomly, and the citizen decides again.
 
 Both journals are bounded and read-only to consumers: `journeysOf` (committed
 journeys: tick, time, kind, destination) and `arrivalsOf` (observed arrivals)

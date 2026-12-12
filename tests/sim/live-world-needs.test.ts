@@ -91,15 +91,20 @@ describe("live world needs accumulation", () => {
     const world = makeWorld();
 
     // Phase A: the first two-plus minutes, before any need crosses the
-    // 0.15 decision threshold — relief cannot fire yet, so every need of
-    // every citizen must rise strictly with simulated time.
+    // 0.15 decision threshold. The clock is pinned to the deep-night band:
+    // the daily-rhythm schedule keeps every citizen home asleep there, so
+    // no relief trip can occur and every need of every citizen must rise
+    // strictly with simulated time. At an out-of-door hour the schedule
+    // legitimately sends citizens to meals and venues whose arrival relief
+    // breaks a strict rise — purity is measurable while the city sleeps.
+    const NIGHT_HOUR = 3;
     const quietTicks = ticksFor(world, THRESHOLD_SECONDS * 0.9);
     // Sample every ten simulated seconds so the rate check below compares
     // against a known elapsed time whatever the tick size.
     const sampleEveryTicks = Math.round(10 / world.tickSeconds);
     let previous: Record<string, number>[] | null = null;
     for (let tick = 1; tick <= quietTicks; tick++) {
-      world.stepTick(tick, 12, CAMERA);
+      world.stepTick(tick, NIGHT_HOUR, CAMERA);
       if (tick % sampleEveryTicks === 0) {
         const current = world.populationSim.citizens.map((citizen) => ({
           ...citizen.needs,
@@ -129,7 +134,9 @@ describe("live world needs accumulation", () => {
     }
     const hungerMeanEarly = meanHunger(world);
 
-    // Phase B: the full 30-sim-minute window. Needs keep climbing toward
+    // Phase B: the full 30-sim-minute window, clock repinned to midday —
+    // the hour the daily rhythm deliberately spends out of doors, so
+    // relief trips genuinely interleave here. Needs keep climbing toward
     // their bounds; sampling mid-window shows every need non-zero for
     // every citizen well before the window ends.
     const totalTicks = ticksFor(world, 30 * 60);
@@ -237,17 +244,30 @@ describe("live world need-driven decisions", () => {
 
   it("relieves hunger end to end: completing the eat drops it below the pre-trip value", () => {
     const world = makeWorld();
-    const commit = findEatCommit(world, 10_000);
+    // The urgency bar excludes opportunistic scheduled lunches: the midday
+    // rhythm commits citizens to meals whatever their hunger, so only a
+    // commit made at genuine hunger proves the needs engine drove the trip.
+    const commit = findEatCommit(world, 10_000, 0.15);
     const before = needsOf(commit.citizenId, world);
 
-    // Walk until the eat trip completes and the label clears.
+    // Walk until the arrival journal records the eat venue itself. Label
+    // clearing no longer marks completion in the live world: a
+    // schedule-committed trip keeps its activity label through the stay,
+    // so the arrival journal is the honest completion evidence.
+    const seenArrivalTimes = new Set(
+      world.populationSim.arrivalsOf(commit.citizenId).map((a) => a.time)
+    );
     let relieved = false;
     for (let tick = 0; tick < 30_000; tick++) {
       world.stepTick(10_000 + tick, 12, CAMERA);
-      const citizen = world.populationSim.citizens.find(
-        (c) => c.id === commit.citizenId
-      )!;
-      if (citizen.currentActivity !== "eat a meal") {
+      const freshArrival = world.populationSim
+        .arrivalsOf(commit.citizenId)
+        .find(
+          (arrival) =>
+            !seenArrivalTimes.has(arrival.time) &&
+            arrival.buildingId === commit.destinationId
+        );
+      if (freshArrival !== undefined) {
         relieved = true;
         break;
       }
