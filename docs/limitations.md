@@ -26,11 +26,14 @@ them and the docs repeat them:
 
 ## What the shipped live experience steps
 
-The live world's `stepTick` sequence drives population journeys, clock, traffic,
-vehicles, transit, cleanliness, and utilities. The deeper economy, production,
+The live world's `stepTick` sequence drives needs accumulation over the daily
+rhythm, population journeys including cross-settlement commuting, clock,
+traffic, vehicles, merchant dispatch and settlement across the linked
+settlements, transit buses, the scheduled trains over the station lines,
+cleanliness, and utilities. The remaining deep modules — economy production,
 employment, shortage, budget, disruption, and waste generation/collection/
-processing subsystems are library-level modules with their own step APIs: they
-are exercised by the unit and integration suites under `tests/sim` and
+processing — are library-level modules with their own step APIs: they are
+exercised by the unit and integration suites under `tests/sim` and
 `tests/integration`, and their state is readable through the observer views,
 but the live-world tick does not advance them each frame. Seeing them act
 together means driving their assemblies directly (as the tests do) or extending
@@ -54,18 +57,28 @@ switch instant.
 
 ## Performance claims and what could not be verified
 
-- **Real-hardware frame rate: unverified.** The development sandbox has no GPU,
-  WebGL runs through software rasterisation, and the system browser could not
-  start, so no real-FPS figure is claimed anywhere. The ~30–60 FPS goal quoted
-  by older milestones remains unverifiable in that environment; observers on
-  real hardware get their own measured numbers from the opt-in `?perf=1`
-  readout. Full detail:
-  [audits/m7-3-performance-verification.md](audits/m7-3-performance-verification.md).
-- **Simulation throughput: measured, with margin.** At 1,000 citizens the full
-  assembled tick spends ≤3.2 % of one 60 fps frame on simulation work (same
-  audit). The sim core is not the scaling bottleneck at the §15 targets; a low
-  frame rate on real hardware would not originate in sim work unless a fresh
-  measurement says otherwise.
+- **Real-hardware frame rate: unverified.** There is still no GPU in the
+  development sandbox: WebGL runs through SwiftShader software rasterisation,
+  and a headless pop-120 draw measures ~0.6 FPS there — a rendering floor of
+  the software stack, not of the app. The system browser now starts (later
+  audits drove E2E specs through `/usr/bin/chromium`), but software GL cannot
+  produce a meaningful frame-rate figure, so no real-FPS number is claimed
+  anywhere. The ~30–60 FPS goal quoted by older milestones remains unverifiable
+  in that environment; observers on real hardware get their own measured
+  numbers from the opt-in `?perf=1` readout. Full detail:
+  [audits/m7-3-performance-verification.md](audits/m7-3-performance-verification.md)
+  and
+  [audits/w14-world-integration-verification.md](audits/w14-world-integration-verification.md).
+- **Simulation throughput: measured, re-measured after the expansion.** With
+  the enlarged tick (merchant, rail, and deeper citizen behavior now inside
+  `stepTick`), the assembled full tick spends 1.0 ms/tick (6.0 % of a 60 fps
+  frame) at pop 120, 3.7 ms (22.1 %) at pop 500, and 7.6 ms (45.2 %) at pop
+  1,000 on the sandbox CPU recorded in the W14 audit — higher than the
+  pre-expansion M7.3 figure (≤3.2 % at 1,000) because the tick carries more
+  systems and audit hardware differs. Sim work still sits far inside a real-time
+  budget at every §15 target, but at 1,000 citizens it is no longer a negligible
+  share of the frame
+  ([audits/w14-world-integration-verification.md](audits/w14-world-integration-verification.md)).
 - **Populations beyond several thousand citizens: untested.** Behaviour above
   the tested range was explicitly out of the scale-measurement scope (M4.8,
   recorded in [audits/m4-8-scale-measurement.md](audits/m4-8-scale-measurement.md)).

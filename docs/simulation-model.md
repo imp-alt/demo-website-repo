@@ -283,14 +283,15 @@ In the live world, one storage container (capacity 40) is registered per
 generated placement and cleanliness groups them by district; the waste ledger
 modules above are stepped through their own APIs elsewhere.
 
-## Vehicles, traffic, and transit
+## Vehicles, traffic, transit, and rail
 
 - **Vehicles** (`sim/vehicles`): purposeful vehicles (delivery, waste, transit)
   drive road edges toward destinations with tick-boundary positions plus
   render-side interpolation between them; travel slows on congested segments
   when a traffic source is connected. The live world registers two endpoint
-  shuttles (`vehicle-delivery`, `vehicle-waste`) at 6 world units per second
-  that turn around at the far endpoint on arrival, so they never sit still.
+  shuttles (`vehicle-delivery`, `vehicle-waste`) at 30 world units per
+  simulated second that turn around at the far endpoint on arrival, so they
+  never sit still.
 - **Traffic** (`sim/traffic`): per-segment congestion rises with vehicle load,
   bounded below gridlock; rush-hour windows add commuter demand around the work
   day; speed factors have a minimum floor so travel always progresses. The live
@@ -303,6 +304,17 @@ modules above are stepped through their own APIs elsewhere.
   (timetables, headways) is excluded. The live world defines one "city" route
   between the first two transit placements with one 12-capacity bus, and skips
   transit entirely when a city grew without them.
+- **Rail** (`sim/rail`): stations anchored at generated station placements,
+  one line per inter-settlement link with legs bent around impassable terrain,
+  and scheduled trains running each line back and forth off the road network.
+  Departures follow a headway grid; every station service alights riders first,
+  then boards waiting citizens up to capacity, and a full train skips boarding
+  until space frees. Citizens choose rail only when one line serves both ends
+  and the estimated trip beats the supplied alternative; refusals carry a
+  visible reason. The live world anchors one line per settlement link whose
+  two settlements both hold a station, with two trains per line at half-
+  headway offsets, and leaves the system inert otherwise. Deep scheduling past
+  the headway grid is excluded.
 
 ## The live-world tick
 
@@ -317,7 +329,9 @@ app runs each frame — performs, in order:
 5. settle merchant arrivals (selling, turning home) and dispatch idle merchants
    onto profitable inter-settlement routes (`tradeSystem.advance`),
 6. advance transit (buses move, riders board and alight),
-7. advance cleanliness and the utility network, whose state the overlays read.
+7. advance the scheduled trains (headway departures, arrivals alighting and
+   boarding up to capacity — `railSystem.advance`),
+8. advance cleanliness and the utility network, whose state the overlays read.
 
 The economy, production, employment, shortage, budget, disruption, and waste
 generation/collection/processing modules are not part of this sequence; they
