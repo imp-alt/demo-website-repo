@@ -97,7 +97,9 @@ export function buildSceneContent(
   // All three are deterministic from the layout and seeded above, so the
   // same world always renders the same streetscape.
   const roadLayout = graphToRoadLayout(world.scaleWorld.navGraph);
-  const roadGroup = buildRoadNetwork(scene, world.scaleWorld.navGraph);
+  // The road builder conforms its meshes to the terrain itself, so the road
+  // group must not go through the blanket lift below.
+  buildRoadNetwork(scene, world.scaleWorld.navGraph, queries.heightAt);
   const furnitureGroup = buildStreetFurniture(
     scene,
     roadLayout,
@@ -125,8 +127,8 @@ export function buildSceneContent(
 
   // Lift the rendered static content onto the landscape. Each builder adds
   // its group untransformed at the scene root, so a mesh's local coordinates
-  // are world coordinates and the lift reads straight off position.
-  liftToTerrain(roadGroup, queries.heightAt);
+  // are world coordinates and the lift reads straight off position. The road
+  // network is excluded: it bakes terrain conformity into its vertices.
   liftToTerrain(furnitureGroup, queries.heightAt);
   liftToTerrain(vegetationGroup, queries.heightAt);
   // Buildings ground at every footprint sample instead of one anchor point:

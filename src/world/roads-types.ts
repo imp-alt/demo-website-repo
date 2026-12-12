@@ -1,4 +1,5 @@
 import type { Position } from "../core/types/index.js";
+import type { NavEdgeKind } from "../nav/types.js";
 
 /** A road segment connecting two road nodes. */
 export interface RoadSegment {
@@ -8,6 +9,9 @@ export interface RoadSegment {
   readonly fromPosition: Position;
   readonly toPosition: Position;
   readonly width: number;
+  /** The drivable edge class this segment renders; bridge spans must not
+   * follow the terrain surface under them. */
+  readonly kind?: NavEdgeKind;
 }
 
 /** An intersection where multiple road edges meet. */
