@@ -21,10 +21,25 @@ const HILL_SHARE = 0.18;
 const WOODS_SHARE = 0.3;
 
 /** Metres of relief the elevation field spans from datum to peak. */
-const MAX_ELEVATION = 16;
+const MAX_ELEVATION = 48;
 
 /** Metres cut below the surrounding ground where a river bed is carved. */
-const RIVER_CUT = 2;
+const RIVER_CUT = 4;
+
+/** River band width in cells: the carved path plus one cell on each side. */
+const RIVER_WIDTH_CELLS = 3;
+
+/** Lakes carved per world; each becomes its own distinct inland water body. */
+const LAKE_COUNT = 3;
+
+/** Metres cut at a lake bed's deepest point; the bowl shallows to its shore. */
+const LAKE_CUT = 4;
+
+/** Cells of dry bank a lake keeps from the map edge and from other water. */
+const LAKE_MARGIN = 2;
+
+/** Placement attempts for one lake before it is skipped rather than overlapped. */
+const LAKE_ATTEMPTS = 32;
 
 /** Attempts at a meandering descending river before the guaranteed corridor fallback. */
 const RIVER_ATTEMPTS = 8;
@@ -50,8 +65,8 @@ interface Cell {
 /**
  * Generates deterministic terrain for one seed and extent: an fBm heightmap,
  * a rank-classified biome map guaranteeing plains, woods, hills, and water,
- * and a river carved edge-to-edge with no dead ends. Pure: the same seed and
- * extent always yield a deep-equal result.
+ * a river carved edge-to-edge with no dead ends, and distinct inland lakes.
+ * Pure: the same seed and extent always yield a deep-equal result.
  */
 export function generateTerrain(
   seed: number,
@@ -65,16 +80,32 @@ export function generateTerrain(
 
   const heights: number[][] = [];
   const biomes: Biome[][] = [];
+  let lowest = Number.POSITIVE_INFINITY;
+  let highest = Number.NEGATIVE_INFINITY;
   for (let r = 0; r < rows; r++) {
     heights.push(new Array(columns));
     biomes.push(new Array(columns).fill("plains"));
     for (let c = 0; c < columns; c++) {
-      heights[r][c] = elevations[r][c] * MAX_ELEVATION;
+      const value = elevations[r][c];
+      heights[r][c] = value;
+      if (value < lowest) lowest = value;
+      if (value > highest) highest = value;
+    }
+  }
+  // Stretch the field so every world spans exactly MAX_ELEVATION from datum
+  // to peak; the carved beds clamp at 0, so the relief never falls below it.
+  const span = highest - lowest;
+  if (span > 0) {
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < columns; c++) {
+        heights[r][c] = ((heights[r][c] - lowest) / span) * MAX_ELEVATION;
+      }
     }
   }
 
   assignRankedBiomes(heights, moistures, biomes);
   carveRivers(seed, columns, rows, heights, biomes);
+  carveLakes(seed, columns, rows, heights, biomes);
 
   return {
     seed,
@@ -200,26 +231,33 @@ function assignRankedBiomes(
   const indices: number[] = [];
   for (let i = 0; i < total; i++) indices.push(i);
 
-  indices.sort((a, b) => valueAt(heights, b) - valueAt(heights, a));
+  const heightFlat = flatten(heights);
+  indices.sort((a, b) => heightFlat[b] - heightFlat[a]);
   const hillCount = Math.max(1, Math.floor(total * HILL_SHARE));
   for (let i = 0; i < hillCount; i++) mark(indices[i], biomes, "hills");
 
   const land = indices.slice(hillCount);
-  land.sort((a, b) => valueAt(moistures, b) - valueAt(moistures, a));
+  const moistureFlat = flatten(moistures);
+  land.sort((a, b) => moistureFlat[b] - moistureFlat[a]);
   const woodCount = Math.max(1, Math.floor(land.length * WOODS_SHARE));
   for (let i = 0; i < woodCount; i++) mark(land[i], biomes, "woods");
+}
+
+/** Flattens a row-major grid into a typed array so rank sorts stay cheap. */
+function flatten(grid: readonly (readonly number[])[]): Float64Array {
+  const width = grid[0].length;
+  const flat = new Float64Array(grid.length * width);
+  for (let r = 0; r < grid.length; r++) {
+    const row = grid[r];
+    for (let c = 0; c < width; c++) flat[r * width + c] = row[c];
+  }
+  return flat;
 }
 
 /** Sets one cell's biome from its flat index into the row-major grids. */
 function mark(index: number, biomes: Biome[][], biome: Biome): void {
   const width = biomes[0].length;
   biomes[Math.floor(index / width)][index % width] = biome;
-}
-
-/** Reads a grid cell's value from its flat index into the row-major grids. */
-function valueAt(grid: readonly (readonly number[])[], index: number): number {
-  const width = grid[0].length;
-  return grid[Math.floor(index / width)][index % width];
 }
 
 /**
@@ -240,13 +278,19 @@ function carveRivers(
   for (let attempt = 0; attempt < RIVER_ATTEMPTS; attempt++) {
     const path = traceRiver(seed, attempt, columns, rows, heights);
     if (path !== undefined) {
-      commitRiver(path, heights, biomes);
+      commitRiver(path, columns, rows, heights, biomes);
       return;
     }
   }
   const fallbackEdge =
     EDGES[createRng(seed, "terrain:river:fallback").nextInt(0, EDGES.length)];
-  commitRiver(corridor(fallbackEdge, columns, rows), heights, biomes);
+  commitRiver(
+    corridor(fallbackEdge, columns, rows),
+    columns,
+    rows,
+    heights,
+    biomes
+  );
 }
 
 /**
@@ -348,18 +392,130 @@ function corridor(edge: Edge, columns: number, rows: number): Cell[] {
   return path;
 }
 
-/** Marks path cells as water and cuts their elevation into a shallow river bed. */
+/**
+ * Marks the river band as water and cuts its elevation into a shallow bed.
+ * The band is RIVER_WIDTH_CELLS wide: every path cell drags a square patch,
+ * and consecutive patches overlap into one unbroken ribbon. Each cell is cut
+ * once — a duplicate would stack the bed deeper.
+ */
 function commitRiver(
   path: readonly Cell[],
+  columns: number,
+  rows: number,
   heights: number[][],
   biomes: Biome[][]
 ): void {
+  const half = Math.floor((RIVER_WIDTH_CELLS - 1) / 2);
+  const cut = new Set<number>();
   for (const cell of path) {
-    biomes[cell.row][cell.col] = "water";
-    heights[cell.row][cell.col] = Math.max(
-      0,
-      heights[cell.row][cell.col] - RIVER_CUT
+    for (let dr = -half; dr <= half; dr++) {
+      for (let dc = -half; dc <= half; dc++) {
+        const row = cell.row + dr;
+        const col = cell.col + dc;
+        if (row < 0 || row >= rows || col < 0 || col >= columns) continue;
+        const key = cellKey({ row, col }, columns);
+        if (cut.has(key)) continue;
+        cut.add(key);
+        biomes[row][col] = "water";
+        heights[row][col] = Math.max(0, heights[row][col] - RIVER_CUT);
+      }
+    }
+  }
+}
+
+/** One carved lake: a centre cell and the radius of its water disc. */
+interface Lake {
+  readonly row: number;
+  readonly col: number;
+  readonly radius: number;
+}
+
+/**
+ * Carves distinct inland lakes from their own deterministic stream: each
+ * lake seats its centre clear of the map edge, of every other lake, and of
+ * the river system, then cuts a bowl that deepens toward its middle. A lake
+ * finding no compliant seat is skipped rather than overlapped, so water
+ * features never merge into one another.
+ */
+function carveLakes(
+  seed: number,
+  columns: number,
+  rows: number,
+  heights: number[][],
+  biomes: Biome[][]
+): void {
+  const rand = createRng(seed, "terrain:lakes");
+  const smallest = Math.min(columns, rows);
+  const placed: Lake[] = [];
+  for (let lake = 0; lake < LAKE_COUNT; lake++) {
+    const radius = Math.max(
+      2,
+      Math.round(smallest * rand.nextFloat(0.04, 0.07))
     );
+    const centre = findLakeCentre(rand, columns, rows, radius, placed, biomes);
+    if (centre === undefined) continue;
+    placed.push(centre);
+    commitLake(centre, heights, biomes);
+  }
+}
+
+/** Seats one lake disc entirely on dry land, or returns undefined. */
+function findLakeCentre(
+  rand: Rng,
+  columns: number,
+  rows: number,
+  radius: number,
+  placed: readonly Lake[],
+  biomes: Biome[][]
+): Lake | undefined {
+  const margin = radius + LAKE_MARGIN;
+  if (rows - margin <= margin || columns - margin <= margin) return undefined;
+  for (let attempt = 0; attempt < LAKE_ATTEMPTS; attempt++) {
+    const row = rand.nextInt(margin, rows - margin);
+    const col = rand.nextInt(margin, columns - margin);
+    const crowded = placed.some(
+      (other) =>
+        Math.hypot(row - other.row, col - other.col) <
+        radius + other.radius + LAKE_MARGIN
+    );
+    if (crowded) continue;
+    if (!isDryDisc(biomes, row, col, margin)) continue;
+    return { row, col, radius };
+  }
+  return undefined;
+}
+
+/** True when no water cell lies within `reach` cells of the centre. */
+function isDryDisc(
+  biomes: Biome[][],
+  row: number,
+  col: number,
+  reach: number
+): boolean {
+  const rows = biomes.length;
+  const columns = biomes[0].length;
+  for (let r = row - reach; r <= row + reach; r++) {
+    for (let c = col - reach; c <= col + reach; c++) {
+      if (r < 0 || r >= rows || c < 0 || c >= columns) continue;
+      if (biomes[r][c] === "water") return false;
+    }
+  }
+  return true;
+}
+
+/** Marks one lake disc as water and cuts a bowl deepening toward its centre. */
+function commitLake(lake: Lake, heights: number[][], biomes: Biome[][]): void {
+  const rows = heights.length;
+  const columns = heights[0].length;
+  for (let r = lake.row - lake.radius; r <= lake.row + lake.radius; r++) {
+    for (let c = lake.col - lake.radius; c <= lake.col + lake.radius; c++) {
+      if (r < 0 || r >= rows || c < 0 || c >= columns) continue;
+      const distance = Math.hypot(r - lake.row, c - lake.col);
+      if (distance > lake.radius) continue;
+      biomes[r][c] = "water";
+      const depth = LAKE_CUT * (1 - distance / lake.radius);
+      heights[r][c] = Math.max(0, heights[r][c] - depth);
+    }
   }
 }
 

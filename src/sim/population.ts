@@ -195,7 +195,7 @@ const NAME_POOL: readonly string[] = [
 export const SCALE_CITY_DEFINITION: WorldDefinition = {
   id: "scale-city",
   name: "Scale City",
-  map: { width: 560, depth: 560 },
+  map: { width: 1200, depth: 1200 },
   terrain: { kind: "generated" },
   grid: {
     columns: 13,
