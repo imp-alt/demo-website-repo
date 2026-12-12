@@ -6,16 +6,6 @@ import type { MovementState } from "./movement-types.js";
 import { WALK_SPEED } from "./movement-types.js";
 
 /**
- * Euclidean distance between two positions.
- */
-function distance(a: Position, b: Position): number {
-  const dx = a.x - b.x;
-  const dy = a.y - b.y;
-  const dz = a.z - b.z;
-  return Math.sqrt(dx * dx + dy * dy + dz * dz);
-}
-
-/**
  * External movement state store keyed by citizen object identity.
  * Avoids polluting the frozen Citizen interface.
  */
@@ -36,6 +26,14 @@ export function resetMovement(citizen: Citizen): void {
  * On the first call (or after resetMovement), computes a path from the
  * citizen's nearest node to the target node. If no path exists, the citizen
  * stays put. Movement is along graph edges, not linear interpolation.
+ *
+ * Vertical datum invariant: simulation positions carry no terrain elevation.
+ * Steering, budget consumption, and node snapping are all horizontal (XZ)
+ * only — a graph node's lifted y never enters the citizen's position, so the
+ * walking speed does not depend on slope and the citizen never pops between
+ * node elevations. Terrain contact belongs to the render side, which samples
+ * the terrain surface at the citizen's current XZ every frame; flat graphs
+ * behave exactly as they always did.
  *
  * The Citizen interface has readonly fields, so this function casts to a
  * mutable internal representation to update the position.
@@ -86,7 +84,12 @@ export function updateCitizenMovement(
       return;
     }
 
-    const segDist = distance(currentNode.position, nextNode.position);
+    // Horizontal segment length: vertical node differences never steer the
+    // walk, so a segment degenerate in XZ counts as zero-length here too.
+    const segDist = Math.hypot(
+      nextNode.position.x - currentNode.position.x,
+      nextNode.position.z - currentNode.position.z
+    );
 
     if (segDist === 0) {
       // Zero-length segment: skip to next.
@@ -95,18 +98,24 @@ export function updateCitizenMovement(
       continue;
     }
 
-    // Distance from citizen's current position to the next node. Movement
-    // aims at the node itself, not along the stored edge direction: a citizen
+    // Distance from citizen's current position to the next node, measured
+    // horizontally: the vertical datum invariant keeps sim Y free of node
+    // elevations, so slope neither steers nor slows the walk. Movement aims
+    // at the node itself, not along the stored edge direction: a citizen
     // whose position is off the path line (spawn spot, teleport) must still
     // converge onto the next node instead of sliding parallel forever.
     const dx = nextNode.position.x - mutableCitizen.position.x;
-    const dy = nextNode.position.y - mutableCitizen.position.y;
     const dz = nextNode.position.z - mutableCitizen.position.z;
-    const distToNext = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    const distToNext = Math.hypot(dx, dz);
 
     if (distToNext <= moveBudget) {
-      // Reach or pass the next node: snap to it, advance segment.
-      mutableCitizen.position = { ...nextNode.position };
+      // Reach or pass the next node: snap its horizontal position, keep the
+      // citizen's own y, advance segment.
+      mutableCitizen.position = {
+        x: nextNode.position.x,
+        y: mutableCitizen.position.y,
+        z: nextNode.position.z,
+      };
       state.segmentIndex++;
       state.progress = 0;
       moveBudget -= distToNext;
@@ -116,7 +125,7 @@ export function updateCitizenMovement(
       // completes and the path end is always reached.
       mutableCitizen.position = {
         x: mutableCitizen.position.x + (dx / distToNext) * moveBudget,
-        y: mutableCitizen.position.y + (dy / distToNext) * moveBudget,
+        y: mutableCitizen.position.y,
         z: mutableCitizen.position.z + (dz / distToNext) * moveBudget,
       };
       state.progress += moveBudget;

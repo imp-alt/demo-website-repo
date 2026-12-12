@@ -982,7 +982,15 @@ export class PopulationSim {
           continue;
         }
         if (distToNext <= budget) {
-          mutable.position = { ...nextNode.position };
+          // Snap the horizontal position only: node elevations carry terrain
+          // height, and sim Y stays at the citizen's datum so the render side
+          // alone rests the body on the terrain surface (no pop or float at
+          // node crossings).
+          mutable.position = {
+            x: nextNode.position.x,
+            y: position.y,
+            z: nextNode.position.z,
+          };
           agent.segmentIndex++;
           budget -= distToNext;
         } else {
