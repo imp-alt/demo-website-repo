@@ -13,7 +13,8 @@ detailed specs that own them — [nav-graph-format.md](nav-graph-format.md),
 
 `createLiveWorld({ seed, population })` in `src/sim/live-world.ts` assembles
 one deterministic city — layout, navigation graph, building and citizen
-entities, resident population, clock, and the traffic/vehicle/transit systems —
+entities, resident population, clock, and the traffic/vehicle/trade/transit/rail
+systems —
 and returns the `LiveWorld` interface. It is the single simulation source of
 truth for every view; `src/main.ts` builds one instance and mounts one view
 over it per page load.
@@ -26,8 +27,8 @@ The contract has three parts:
   depends on renderer state.
 - **One step, ordered.** `stepTick` runs the full tick sequence (adaptive
   distance refresh, population stepping, traffic hour feed, vehicle advance with
-  arrival turnaround, merchant settlement and dispatch, transit advance, then
-  cleanliness and utilities) exactly
+  arrival turnaround, merchant settlement and dispatch, transit advance, rail
+  advance, then cleanliness and utilities) exactly
   once; the order is part of the contract because subsystems read each other's
   output within a tick. See
   [simulation-model.md](simulation-model.md#the-live-world-tick).
@@ -46,6 +47,7 @@ What the world exposes to consumers, all read-only:
 | `vehicleSystem`                   | Delivery/waste shuttles on the road network                         |
 | `tradeSystem`                     | Inter-settlement markets, merchant dispatch, and the trade log      |
 | `transitSystem`                   | Buses, routes, stops, and citizen trips                             |
+| `railSystem`                      | Stations, lines, scheduled trains, and citizen rail rides           |
 | `trafficSystem`                   | Per-segment congestion                                              |
 | `wasteStorageSystem`              | Per-building waste containers registered for the city               |
 | `cleanlinessSystem`               | Per-district cleanliness driven by storage state                    |

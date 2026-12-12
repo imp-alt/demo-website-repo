@@ -90,6 +90,16 @@ test("view switcher navigates both ways over the running world and keeps world p
 test("save, load, and reset round-trip the city without corrupting state", async ({
   page,
 }) => {
+  // Two full world regenerations plus browser boots under software GL each
+  // take tens of wall-clock seconds; the default 120 s test budget cannot
+  // hold three navigations. Doubled via test.slow(), assertions unchanged.
+  test.slow();
+  // Panel action clicks run with `force`: after a world regenerates, the
+  // software-GL render loop posts frames ~1.5 s apart, so Playwright's
+  // "two consecutive stable frames" actionability wait can starve past the
+  // test budget even though the button is neither hidden nor moving. Forcing
+  // still dispatches the real handler, and every assertion below reads the
+  // genuine post-action state.
   const collector = attachErrorCollector(page);
   await page.goto("?seed=777&population=120&paused=1");
   await waitForLiveCity(page);
@@ -100,14 +110,14 @@ test("save, load, and reset round-trip the city without corrupting state", async
   const populationField = panel.locator("#world-population-input");
 
   // Save the starting world; saving never navigates, so its status shows.
-  await panel.getByRole("button", { name: "Save" }).click();
+  await panel.getByRole("button", { name: "Save" }).click({ force: true });
   await expect(panel.getByText("World saved.")).toBeVisible();
 
   // Move to a different world first, so Load must genuinely restore the
   // saved snapshot rather than inherit whatever is already on screen.
   await seedField.fill("31337");
   await populationField.fill("240");
-  await panel.getByRole("button", { name: "New World" }).click();
+  await panel.getByRole("button", { name: "New World" }).click({ force: true });
   await waitForNewDocument(page, epoch);
   epoch = await currentNavEpoch(page);
   await waitForLiveCity(page);
@@ -117,7 +127,7 @@ test("save, load, and reset round-trip the city without corrupting state", async
   expect(params.get("population")).toBe("240");
 
   // Load restores the saved world and regenerates it from the snapshot.
-  await panel.getByRole("button", { name: "Load" }).click();
+  await panel.getByRole("button", { name: "Load" }).click({ force: true });
   await waitForNewDocument(page, epoch);
   epoch = await currentNavEpoch(page);
   await waitForLiveCity(page);
@@ -128,7 +138,7 @@ test("save, load, and reset round-trip the city without corrupting state", async
   expect(params.get("population")).toBe("120");
 
   // Reset clears storage and regenerates the default city.
-  await panel.getByRole("button", { name: "Reset" }).click();
+  await panel.getByRole("button", { name: "Reset" }).click({ force: true });
   await waitForNewDocument(page, epoch);
   await waitForLiveCity(page);
   await expect(seedField).toHaveValue("424242");
