@@ -1,4 +1,5 @@
 import { createRng, type Rng } from "../generation/rng.js";
+import { carveRiverSystem } from "./rivers.js";
 import type { Biome, TerrainData, TerrainExtent } from "./types.js";
 
 /** World-space size of one terrain cell; fixed so queries and maps agree everywhere. */
@@ -23,12 +24,6 @@ const WOODS_SHARE = 0.3;
 /** Metres of relief the elevation field spans from datum to peak. */
 const MAX_ELEVATION = 48;
 
-/** Metres cut below the surrounding ground where a river bed is carved. */
-const RIVER_CUT = 4;
-
-/** River band width in cells: the carved path plus one cell on each side. */
-const RIVER_WIDTH_CELLS = 3;
-
 /** Lakes carved per world; each becomes its own distinct inland water body. */
 const LAKE_COUNT = 3;
 
@@ -41,31 +36,11 @@ const LAKE_MARGIN = 2;
 /** Placement attempts for one lake before it is skipped rather than overlapped. */
 const LAKE_ATTEMPTS = 32;
 
-/** Attempts at a meandering descending river before the guaranteed corridor fallback. */
-const RIVER_ATTEMPTS = 8;
-
-/** Map edges a river may start or end on, in a fixed order for deterministic draws. */
-const EDGES = ["north", "east", "south", "west"] as const;
-
-type Edge = (typeof EDGES)[number];
-
-/** The edge across the map from a given edge; rivers always run edge-to-edge. */
-const OPPOSITE_EDGE: Record<Edge, Edge> = {
-  north: "south",
-  south: "north",
-  east: "west",
-  west: "east",
-};
-
-interface Cell {
-  readonly row: number;
-  readonly col: number;
-}
-
 /**
  * Generates deterministic terrain for one seed and extent: an fBm heightmap,
  * a rank-classified biome map guaranteeing plains, woods, hills, and water,
- * a river carved edge-to-edge with no dead ends, and distinct inland lakes.
+ * procedurally meandering rivers routed downhill from elevated sources into
+ * lowered valleys, and distinct inland lakes.
  * Pure: the same seed and extent always yield a deep-equal result.
  */
 export function generateTerrain(
@@ -104,7 +79,7 @@ export function generateTerrain(
   }
 
   assignRankedBiomes(heights, moistures, biomes);
-  carveRivers(seed, columns, rows, heights, biomes);
+  carveRiverSystem(seed, columns, rows, heights, biomes);
   carveLakes(seed, columns, rows, heights, biomes);
 
   return {
@@ -260,169 +235,6 @@ function mark(index: number, biomes: Biome[][], biome: Biome): void {
   biomes[Math.floor(index / width)][index % width] = biome;
 }
 
-/**
- * Carves exactly one river per world. Each attempt walks a meandering,
- * downhill-preferring path from a seeded edge cell toward the opposite edge
- * and commits only if it completes the crossing; failed attempts retry on
- * fresh deterministic streams, and after the last attempt a straight
- * edge-to-edge corridor is committed, so a river always exists, always spans
- * the map, and never dead-ends.
- */
-function carveRivers(
-  seed: number,
-  columns: number,
-  rows: number,
-  heights: number[][],
-  biomes: Biome[][]
-): void {
-  for (let attempt = 0; attempt < RIVER_ATTEMPTS; attempt++) {
-    const path = traceRiver(seed, attempt, columns, rows, heights);
-    if (path !== undefined) {
-      commitRiver(path, columns, rows, heights, biomes);
-      return;
-    }
-  }
-  const fallbackEdge =
-    EDGES[createRng(seed, "terrain:river:fallback").nextInt(0, EDGES.length)];
-  commitRiver(
-    corridor(fallbackEdge, columns, rows),
-    columns,
-    rows,
-    heights,
-    biomes
-  );
-}
-
-/**
- * Walks one candidate river. Returns the full cell path when the walk
- * completes its crossing to the edge opposite the start; returns undefined
- * when the walk traps itself, signalling a retry on the next attempt's stream.
- */
-function traceRiver(
-  seed: number,
-  attempt: number,
-  columns: number,
-  rows: number,
-  heights: readonly (readonly number[])[]
-): Cell[] | undefined {
-  const rand = createRng(seed, `terrain:river:${attempt}`);
-  const startEdge = EDGES[rand.nextInt(0, EDGES.length)];
-  const targetEdge = OPPOSITE_EDGE[startEdge];
-  // Stay off corners so the start edge stays unambiguous for the walk test.
-  const offset = rand.nextInt(1, spanFor(startEdge, columns, rows) - 1);
-  const start = edgeCell(startEdge, offset, columns, rows);
-
-  const visited = new Set([cellKey(start, columns)]);
-  const path: Cell[] = [start];
-  // A self-avoiding walk cannot outlast the cell count; the cap turns a
-  // trapped winding path into a plain retry instead of an infinite loop.
-  const maxSteps = columns * rows;
-
-  for (let step = 0; step < maxSteps; step++) {
-    const current = path[path.length - 1];
-    const next = pickNext(current, visited, rand, columns, rows, heights);
-    if (next === undefined) return undefined;
-    visited.add(cellKey(next, columns));
-    path.push(next);
-    if (edgeOf(next, columns, rows) === targetEdge) {
-      return path;
-    }
-  }
-  return undefined;
-}
-
-/**
- * Chooses the next cell: downhill candidates are preferred most of the time,
- * otherwise any unvisited neighbour keeps the meander organic. Ties break on
- * the deterministic stream, never on iteration luck alone.
- */
-function pickNext(
-  current: Cell,
-  visited: Set<number>,
-  rand: Rng,
-  columns: number,
-  rows: number,
-  heights: readonly (readonly number[])[]
-): Cell | undefined {
-  const neighbours: Cell[] = [];
-  for (const [dr, dc] of [
-    [-1, 0],
-    [1, 0],
-    [0, -1],
-    [0, 1],
-  ] as const) {
-    const row = current.row + dr;
-    const col = current.col + dc;
-    if (row < 0 || row >= rows || col < 0 || col >= columns) continue;
-    if (visited.has(cellKey({ row, col }, columns))) continue;
-    neighbours.push({ row, col });
-  }
-  if (neighbours.length === 0) return undefined;
-
-  if (rand.next() < 0.7) {
-    const lowest = Math.min(...neighbours.map((n) => heights[n.row][n.col]));
-    const lower = neighbours.filter(
-      (n) => heights[n.row][n.col] <= lowest + 0.5
-    );
-    if (lower.length > 0) {
-      return lower[rand.nextInt(0, lower.length)];
-    }
-  }
-  return neighbours[rand.nextInt(0, neighbours.length)];
-}
-
-/** A guaranteed straight corridor from near the middle of one edge to the opposite edge. */
-function corridor(edge: Edge, columns: number, rows: number): Cell[] {
-  const path: Cell[] = [];
-  if (edge === "north" || edge === "south") {
-    const col = Math.floor(columns / 2);
-    if (edge === "north") {
-      for (let r = 0; r < rows; r++) path.push({ row: r, col });
-    } else {
-      for (let r = rows - 1; r >= 0; r--) path.push({ row: r, col });
-    }
-  } else {
-    const row = Math.floor(rows / 2);
-    if (edge === "west") {
-      for (let c = 0; c < columns; c++) path.push({ row, col: c });
-    } else {
-      for (let c = columns - 1; c >= 0; c--) path.push({ row, col: c });
-    }
-  }
-  return path;
-}
-
-/**
- * Marks the river band as water and cuts its elevation into a shallow bed.
- * The band is RIVER_WIDTH_CELLS wide: every path cell drags a square patch,
- * and consecutive patches overlap into one unbroken ribbon. Each cell is cut
- * once — a duplicate would stack the bed deeper.
- */
-function commitRiver(
-  path: readonly Cell[],
-  columns: number,
-  rows: number,
-  heights: number[][],
-  biomes: Biome[][]
-): void {
-  const half = Math.floor((RIVER_WIDTH_CELLS - 1) / 2);
-  const cut = new Set<number>();
-  for (const cell of path) {
-    for (let dr = -half; dr <= half; dr++) {
-      for (let dc = -half; dc <= half; dc++) {
-        const row = cell.row + dr;
-        const col = cell.col + dc;
-        if (row < 0 || row >= rows || col < 0 || col >= columns) continue;
-        const key = cellKey({ row, col }, columns);
-        if (cut.has(key)) continue;
-        cut.add(key);
-        biomes[row][col] = "water";
-        heights[row][col] = Math.max(0, heights[row][col] - RIVER_CUT);
-      }
-    }
-  }
-}
-
 /** One carved lake: a centre cell and the radius of its water disc. */
 interface Lake {
   readonly row: number;
@@ -517,44 +329,4 @@ function commitLake(lake: Lake, heights: number[][], biomes: Biome[][]): void {
       heights[r][c] = Math.max(0, heights[r][c] - depth);
     }
   }
-}
-
-/** The cell `offset` cells along `edge`; offsets stay clear of corners. */
-function edgeCell(
-  edge: Edge,
-  offset: number,
-  columns: number,
-  rows: number
-): Cell {
-  switch (edge) {
-    case "north":
-      return { row: 0, col: offset };
-    case "south":
-      return { row: rows - 1, col: offset };
-    case "west":
-      return { row: offset, col: 0 };
-    case "east":
-      return { row: offset, col: columns - 1 };
-    default:
-      throw new Error(`Unknown map edge "${String(edge)}"`);
-  }
-}
-
-/** Which edge a cell lies on, or undefined for interior cells. */
-function edgeOf(cell: Cell, columns: number, rows: number): Edge | undefined {
-  if (cell.row === 0) return "north";
-  if (cell.row === rows - 1) return "south";
-  if (cell.col === 0) return "west";
-  if (cell.col === columns - 1) return "east";
-  return undefined;
-}
-
-/** Number of cells available along an edge for a corner-free start offset. */
-function spanFor(edge: Edge, columns: number, rows: number): number {
-  return edge === "north" || edge === "south" ? columns : rows;
-}
-
-/** Stable numeric key for a cell inside the visited set. */
-function cellKey(cell: Cell, columns: number): number {
-  return cell.row * columns + cell.col;
 }
