@@ -3,13 +3,20 @@ import * as THREE from "three";
 import {
   advanceCitizenPose,
   createCitizenPoseState,
+  advanceCitizenIdle,
+  createCitizenIdleState,
   BOB_AMPLITUDE,
   FORWARD_LEAN,
-  HEADING_MOVEMENT_EPSILON,
+  LEG_SWING_AMPLITUDE,
+  ARM_SWING_AMPLITUDE,
+  WEIGHT_SHIFT_AMPLITUDE,
+  HEAD_TURN_AMPLITUDE,
   STRIDE_CYCLE_WORLD_UNITS,
   STRIDE_PHASE_PER_UNIT,
+  HEADING_MOVEMENT_EPSILON,
   headingYaw,
 } from "../../src/render/animation/index.js";
+import { citizenRandomSeed } from "../../src/render/citizen-appearance.js";
 import { CitizenCrowdRenderer } from "../../src/render/crowd.js";
 import { createCitizen } from "../../src/sim/citizen.js";
 import type { Position } from "../../src/core/types/index.js";
@@ -41,16 +48,6 @@ function isParkedHidden(matrix: THREE.Matrix4): boolean {
   );
 }
 
-/** Element-wise comparison tolerant of the instance buffer's float32 storage. */
-function matricesClose(a: THREE.Matrix4, b: THREE.Matrix4): boolean {
-  for (let i = 0; i < 16; i++) {
-    if (Math.abs(a.elements[i] - b.elements[i]) > 1e-5) {
-      return false;
-    }
-  }
-  return true;
-}
-
 describe("citizen pose maths", () => {
   it("advances the stride phase and faces the step direction while walking", () => {
     const state = createCitizenPoseState();
@@ -66,6 +63,21 @@ describe("citizen pose maths", () => {
     expect(state.phase).toBeCloseTo(quarter * STRIDE_PHASE_PER_UNIT);
   });
 
+  it("swings the legs ±25° and counter-swings the arms ±20° with the stride", () => {
+    const state = createCitizenPoseState();
+    const quarter = STRIDE_CYCLE_WORLD_UNITS / 4;
+
+    // Quarter stride: sin(phase) = 1 — peak forward leg swing, arms oppose.
+    const forward = advanceCitizenPose(state, quarter, 0);
+    expect(forward.legSwing).toBeCloseTo(LEG_SWING_AMPLITUDE);
+    expect(forward.armSwing).toBeCloseTo(-ARM_SWING_AMPLITUDE);
+
+    // Three-quarter stride: sin(phase) = -1 — the swing mirrors.
+    const back = advanceCitizenPose(state, quarter * 2, 0);
+    expect(back.legSwing).toBeCloseTo(-LEG_SWING_AMPLITUDE);
+    expect(back.armSwing).toBeCloseTo(ARM_SWING_AMPLITUDE);
+  });
+
   it("settles to the neutral upright pose when the citizen stands still", () => {
     const state = createCitizenPoseState();
     advanceCitizenPose(state, 0.3, -0.4);
@@ -74,6 +86,8 @@ describe("citizen pose maths", () => {
     expect(settled.moving).toBe(false);
     expect(settled.lean).toBe(0);
     expect(settled.bobY).toBe(0);
+    expect(settled.legSwing).toBe(0);
+    expect(settled.armSwing).toBe(0);
     // The heading acquired while walking is kept, not reset.
     expect(settled.yaw).toBeCloseTo(Math.atan2(0.3, -0.4));
   });
@@ -93,17 +107,91 @@ describe("citizen pose maths", () => {
     expect(state.phase).toBe(frozenPhase);
   });
 
-  it("suppresses lean and bob under reduced motion but keeps facing travel", () => {
+  it("suppresses lean, bob, and swings under reduced motion but keeps facing travel", () => {
     const state = createCitizenPoseState();
     const pose = advanceCitizenPose(state, 0.6, 0, false);
 
     expect(pose.moving).toBe(true);
     expect(pose.lean).toBe(0);
     expect(pose.bobY).toBe(0);
+    expect(pose.legSwing).toBe(0);
+    expect(pose.armSwing).toBe(0);
     expect(pose.yaw).toBeCloseTo(Math.PI / 2);
     // The cyclic phase never advances, so re-enabling motion resumes where
     // the citizen left off rather than jumping mid-stride.
     expect(state.phase).toBe(0);
+  });
+});
+
+describe("citizen idle choreography", () => {
+  it("keeps weight shift inside ±3° and look-around inside ±15°", () => {
+    const state = createCitizenIdleState(citizenRandomSeed("idle", 5));
+    for (let t = 0; t <= 60; t += 0.25) {
+      const pose = advanceCitizenIdle(state, citizenRandomSeed("idle", 5), t, {
+        moving: false,
+        animatePoses: true,
+      });
+      expect(Math.abs(pose.torsoRoll)).toBeLessThanOrEqual(
+        WEIGHT_SHIFT_AMPLITUDE + 1e-9
+      );
+      expect(Math.abs(pose.headYaw)).toBeLessThanOrEqual(
+        HEAD_TURN_AMPLITUDE + 1e-9
+      );
+    }
+  });
+
+  it("freezes completely while simulated time does not advance", () => {
+    const seed = citizenRandomSeed("paused", 9);
+    const state = createCitizenIdleState(seed);
+    const at = (t: number) =>
+      advanceCitizenIdle(state, seed, t, {
+        moving: false,
+        animatePoses: true,
+      });
+    const first = at(12.5);
+    for (let i = 0; i < 4; i++) {
+      expect(at(12.5)).toEqual(first);
+    }
+    // Time genuinely moving changes the pose again.
+    let moved = false;
+    for (let t = 12.75; t <= 14; t += 0.25) {
+      if (
+        at(t).torsoRoll !== first.torsoRoll ||
+        at(t).headYaw !== first.headYaw
+      ) {
+        moved = true;
+        break;
+      }
+    }
+    expect(moved).toBe(true);
+  });
+
+  it("goes neutral while the citizen moves or poses are switched off", () => {
+    const seed = citizenRandomSeed("busy", 3);
+    const state = createCitizenIdleState(seed);
+    expect(
+      advanceCitizenIdle(state, seed, 20, { moving: true, animatePoses: true })
+    ).toEqual({ torsoRoll: 0, headYaw: 0 });
+    expect(
+      advanceCitizenIdle(state, seed, 20, {
+        moving: false,
+        animatePoses: false,
+      })
+    ).toEqual({ torsoRoll: 0, headYaw: 0 });
+  });
+
+  it("is deterministic per citizen seed", () => {
+    const sample = (seed: number) => {
+      const state = createCitizenIdleState(seed);
+      return [1, 2.5, 7, 13.25].map((t) =>
+        advanceCitizenIdle(state, seed, t, {
+          moving: false,
+          animatePoses: true,
+        })
+      );
+    };
+    expect(sample(42)).toEqual(sample(42));
+    expect(sample(42)).not.toEqual(sample(43));
   });
 });
 
@@ -129,36 +217,56 @@ describe("vehicle heading", () => {
 });
 
 describe("crowd animation integration", () => {
-  /** Reads slot 0's matrix out of the scene's instanced mesh. */
-  function slotMatrix(scene: THREE.Scene): THREE.Matrix4 {
-    const instanced = scene.children.find(
-      (child) => child instanceof THREE.InstancedMesh
-    ) as THREE.InstancedMesh;
+  /** Reads one part's matrix at a dense slot out of the renderer. */
+  function partMatrix(
+    renderer: CitizenCrowdRenderer,
+    part: Parameters<CitizenCrowdRenderer["partMesh"]>[0],
+    slot: number
+  ): THREE.Matrix4 {
+    const mesh = renderer.partMesh(part)!;
     const matrix = new THREE.Matrix4();
-    instanced.getMatrixAt(0, matrix);
+    mesh.getMatrixAt(slot, matrix);
     return matrix;
   }
 
-  it("writes walking heading, lean, and bob into the instance matrix", () => {
+  it("walks with alternating limb swings and a distance-driven bob", () => {
     const scene = new THREE.Scene();
     const citizen = citizenAt("walker", { x: 0, y: 0, z: -10 });
     const renderer = new CitizenCrowdRenderer(scene, [citizen]);
     const camera = makeCamera();
     renderer.update(camera, "full");
 
-    // One simulated step east of a quarter stride length.
+    // One simulated step east of a quarter stride length: sin(phase)=1, so
+    // the bob is at its peak and the legs are maximally split.
     const quarter = STRIDE_CYCLE_WORLD_UNITS / 4;
     citizen.position = { x: quarter, y: 0, z: -10 };
     renderer.update(camera, "full");
 
-    const expected = new THREE.Matrix4().compose(
-      new THREE.Vector3(quarter, 0.8 + BOB_AMPLITUDE, -10),
-      new THREE.Quaternion().setFromEuler(
-        new THREE.Euler(FORWARD_LEAN, Math.PI / 2, 0, "XYZ")
-      ),
-      new THREE.Vector3(1, 1, 1)
+    // The bob rides on walked distance: the feet-plane lift equals the
+    // documented peak here.
+    expect(renderer.getGroundContactY("walker")).toBeCloseTo(BOB_AMPLITUDE, 5);
+
+    // Legs alternate: at peak swing the two leg instances carry mirrored
+    // orientations about the hip, never the same one.
+    const leftPeak = new THREE.Quaternion();
+    const rightPeak = new THREE.Quaternion();
+    partMatrix(renderer, "legLeft", 0).decompose(
+      new THREE.Vector3(),
+      leftPeak,
+      new THREE.Vector3()
     );
-    expect(matricesClose(slotMatrix(scene), expected)).toBe(true);
+    partMatrix(renderer, "legRight", 0).decompose(
+      new THREE.Vector3(),
+      rightPeak,
+      new THREE.Vector3()
+    );
+    expect(leftPeak.equals(rightPeak)).toBe(false);
+
+    // Another quarter stride puts the phase near π: the swing passes through
+    // zero and the bob returns toward the surface.
+    citizen.position = { x: quarter * 2, y: 0, z: -10 };
+    renderer.update(camera, "full");
+    expect(renderer.getGroundContactY("walker")).toBeCloseTo(0, 5);
   });
 
   it("emits one neutral settle write after motion stops, then goes quiet", () => {
@@ -170,27 +278,28 @@ describe("crowd animation integration", () => {
 
     citizen.position = { x: 0.5, y: 0, z: -10 };
     renderer.update(camera, "full");
-    const walking = slotMatrix(scene);
-    const pos = new THREE.Vector3();
-    walking.decompose(pos, new THREE.Quaternion(), new THREE.Vector3());
-    expect(pos.y).toBeGreaterThan(0.8);
+    // Mid-walk the body is lifted off the surface by the bob.
+    expect(renderer.getGroundContactY("stopper")).toBeGreaterThan(0);
 
-    // Motion stops: the next sweep settles onto upright ground contact while
-    // keeping the heading it stopped with.
+    // Motion stops: the next sweep settles onto upright ground contact.
     renderer.update(camera, "full");
-    const settled = slotMatrix(scene);
-    const expectedSettled = new THREE.Matrix4().compose(
-      new THREE.Vector3(0.5, 0.8, -10),
-      new THREE.Quaternion().setFromEuler(
-        new THREE.Euler(0, Math.PI / 2, 0, "XYZ")
-      ),
-      new THREE.Vector3(1, 1, 1)
-    );
-    expect(matricesClose(settled, expectedSettled)).toBe(true);
+    expect(renderer.getGroundContactY("stopper")).toBeCloseTo(0, 5);
+    const settledTorso = partMatrix(renderer, "torso", 0);
+    const settledHead = partMatrix(renderer, "head", 0);
 
-    // Later sweeps with nothing changed rewrite nothing at all.
+    // Later sweeps with nothing changed rewrite nothing at all: every part
+    // matrix stays byte-identical.
     renderer.update(camera, "full");
-    expect(matricesClose(slotMatrix(scene), settled)).toBe(true);
+    for (const [part, before] of [
+      ["torso", settledTorso],
+      ["head", settledHead],
+    ] as const) {
+      const after = partMatrix(renderer, part, 0);
+      expect(
+        after.elements.every((v, i) => v === before.elements[i]),
+        `${part} untouched while idle without a time driver`
+      ).toBe(true);
+    }
   });
 
   it("keeps culled citizens parked while animated ones walk", () => {
@@ -204,19 +313,15 @@ describe("crowd animation integration", () => {
     far.position = { x: 0.6, y: 0, z: -200 };
     renderer.update(camera, "full");
 
-    const instanced = scene.children.find(
-      (child) => child instanceof THREE.InstancedMesh
-    ) as THREE.InstancedMesh;
-    const farMatrix = new THREE.Matrix4();
-    instanced.getMatrixAt(1, farMatrix);
-    // Parking still wins over the gait: the far citizen stays hidden.
-    expect(isParkedHidden(farMatrix)).toBe(true);
-    const nearMatrix = new THREE.Matrix4();
-    instanced.getMatrixAt(0, nearMatrix);
-    expect(isParkedHidden(nearMatrix)).toBe(false);
+    // Parking still wins over the gait: the far citizen stays hidden in
+    // every part batch while the near one walks.
+    for (const part of ["legLeft", "torso", "head"] as const) {
+      expect(isParkedHidden(partMatrix(renderer, part, 1)), part).toBe(true);
+      expect(isParkedHidden(partMatrix(renderer, part, 0)), part).toBe(false);
+    }
   });
 
-  it("holds citizens upright when poses are switched off", () => {
+  it("holds citizens upright and swing-free when poses are switched off", () => {
     const scene = new THREE.Scene();
     const citizen = citizenAt("calm", { x: 0, y: 0, z: -10 });
     const renderer = new CitizenCrowdRenderer(scene, [citizen]);
@@ -225,13 +330,53 @@ describe("crowd animation integration", () => {
     citizen.position = { x: 0.6, y: 0, z: -10 };
     renderer.update(camera, "full", { animatePoses: false });
 
-    const expected = new THREE.Matrix4().compose(
-      new THREE.Vector3(0.6, 0.8, -10),
-      new THREE.Quaternion().setFromEuler(
-        new THREE.Euler(0, Math.PI / 2, 0, "XYZ")
-      ),
-      new THREE.Vector3(1, 1, 1)
+    // No bob, no swing: feet stay on the ground and the leg instances are
+    // symmetric (zero swing on both sides).
+    expect(renderer.getGroundContactY("calm")).toBeCloseTo(0, 5);
+    const left = new THREE.Quaternion();
+    const right = new THREE.Quaternion();
+    partMatrix(renderer, "legLeft", 0).decompose(
+      new THREE.Vector3(),
+      left,
+      new THREE.Vector3()
     );
-    expect(matricesClose(slotMatrix(scene), expected)).toBe(true);
+    partMatrix(renderer, "legRight", 0).decompose(
+      new THREE.Vector3(),
+      right,
+      new THREE.Vector3()
+    );
+    expect(left.equals(right)).toBe(true);
+  });
+
+  it("drives idle choreography from simulated time only", () => {
+    const scene = new THREE.Scene();
+    const citizen = citizenAt("loiterer", { x: 0, y: 0, z: -10 });
+    const renderer = new CitizenCrowdRenderer(scene, [citizen]);
+    const camera = makeCamera();
+
+    renderer.update(camera, "full", { simTime: 0 });
+    const atZero = partMatrix(renderer, "torso", 0);
+
+    // Repeated identical simulated time: the sweep stays byte-quiet.
+    renderer.update(camera, "full", { simTime: 0 });
+    expect(
+      partMatrix(renderer, "torso", 0).elements.every(
+        (v, i) => v === atZero.elements[i]
+      )
+    ).toBe(true);
+
+    // Advancing simulated time re-poses the standing body (weight shift).
+    let reposed = false;
+    for (const t of [1.5, 3, 4.5]) {
+      renderer.update(camera, "full", { simTime: t });
+      const now = partMatrix(renderer, "torso", 0);
+      if (!now.elements.every((v, i) => v === atZero.elements[i])) {
+        reposed = true;
+        break;
+      }
+    }
+    expect(reposed).toBe(true);
+    // Feet never leave the surface while idling.
+    expect(renderer.getGroundContactY("loiterer")).toBeCloseTo(0, 5);
   });
 });

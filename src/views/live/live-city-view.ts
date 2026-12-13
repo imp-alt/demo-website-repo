@@ -751,7 +751,10 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
       frameGate.recordTicks(ticksFired) ||
       !cameraPosition.equals(lastCrowdCamera);
     if (crowdNeedsRefresh) {
-      crowd.update(rig.camera, appliedLevel, { animatePoses });
+      // Simulated seconds drive crowd idle choreography: monotone while the
+      // sim runs, frozen with it when paused or stopped.
+      const simTime = (world.clock.currentTick as number) * world.tickSeconds;
+      crowd.update(rig.camera, appliedLevel, { animatePoses, simTime });
       frameGate.markRendered();
       lastCrowdCamera.copy(cameraPosition);
     }

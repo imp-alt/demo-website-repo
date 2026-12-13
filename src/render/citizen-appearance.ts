@@ -1,58 +1,142 @@
-import * as THREE from "three";
-
 /**
- * Deterministically varies a citizen mesh's appearance based on a seed.
+ * Deterministic appearance archetypes for citizens.
  *
- * Uses the seed to derive body color (hue rotation), height scale, and
- * a simple accessory (hat or none) so that two citizens with different
- * seeds are visually distinguishable.
- *
- * The function mutates the mesh in place and returns it for chaining.
+ * Every citizen resolves to exactly one archetype from a hash of their id and
+ * appearance seed, so the same world seed always produces the same crowd
+ * proportions, builds, and colour palettes. Age brackets and silhouette
+ * variants give the diorama a populated-by-people feel without any per-citizen
+ * asset work: six archetypes share four part geometries and differ only in
+ * matrix scale and per-instance colour.
  */
-export function varyAppearance(mesh: THREE.Mesh, seed: number): THREE.Mesh {
-  // Derive deterministic values from the seed using a simple hash.
-  const h = hashSeed(seed);
 
-  // Body color: vary hue across the spectrum, keep saturation and lightness
-  // in a pleasant range.
-  const hue = (h % 360) / 360;
-  const color = new THREE.Color();
-  color.setHSL(hue, 0.6, 0.55);
-
-  const material = mesh.material as THREE.MeshStandardMaterial;
-  material.color = color;
-
-  // Height scale: vary between 0.8 and 1.2 based on seed.
-  const heightScale = 0.8 + ((h >> 8) % 40) / 100;
-  mesh.scale.set(1.0, heightScale, 1.0);
-
-  // Accessory: add a small box "hat" if the seed's bit 16 is set.
-  if ((h >> 16) & 1) {
-    const hatGeometry = new THREE.BoxGeometry(0.4, 0.15, 0.4);
-    const hatMaterial = new THREE.MeshStandardMaterial({
-      color: new THREE.Color().setHSL((hue + 0.5) % 1.0, 0.5, 0.4),
-      roughness: 0.7,
-      metalness: 0.0,
-    });
-    const hat = new THREE.Mesh(hatGeometry, hatMaterial);
-    // Position hat on top of the capsule. Capsule top is at y = 0.8 (half
-    // of total height 1.6) relative to mesh center, scaled by heightScale.
-    hat.position.set(0, 0.8 * heightScale + 0.075, 0);
-    hat.castShadow = true;
-    mesh.add(hat);
-  }
-
-  return mesh;
+/** One visual archetype: proportions plus a colour-blocked palette. */
+export interface CitizenArchetype {
+  /** Stable archetype id, e.g. `"adult-narrow"`. */
+  readonly id: string;
+  /** Multiplier on the shared adult body dimensions (overall stature). */
+  readonly heightScale: number;
+  /** Multiplier on lateral thickness (silhouette build). */
+  readonly buildScale: number;
+  /** Head and hands colour block. */
+  readonly skinColor: number;
+  /** Torso and sleeve colour block. */
+  readonly shirtColor: number;
+  /** Legs and trouser colour block. */
+  readonly pantsColor: number;
 }
 
 /**
- * Simple integer hash for deterministic seed-based variation.
- * Uses a variant of the FNV-1a algorithm adapted for 32-bit integers.
+ * The archetype table. Heights keep adult totals inside the ~1.7–1.9-unit
+ * band once scaled by {@link CITIZEN_BODY_DIMENSIONS}; children are
+ * deliberately shorter and elders slightly stooped in stature only.
  */
-function hashSeed(seed: number): number {
+export const CITIZEN_ARCHETYPES: readonly CitizenArchetype[] = [
+  {
+    id: "child-narrow",
+    heightScale: 0.72,
+    buildScale: 0.88,
+    skinColor: 0xf0c8a0,
+    shirtColor: 0xe8a13c,
+    pantsColor: 0x4a6fa5,
+  },
+  {
+    id: "child-wide",
+    heightScale: 0.74,
+    buildScale: 1.04,
+    skinColor: 0xc68642,
+    shirtColor: 0x5daa4e,
+    pantsColor: 0x6b4c3b,
+  },
+  {
+    id: "adult-narrow",
+    heightScale: 1.0,
+    buildScale: 0.92,
+    skinColor: 0xf0c8a0,
+    shirtColor: 0xc85a3a,
+    pantsColor: 0x3f4a5a,
+  },
+  {
+    id: "adult-wide",
+    heightScale: 0.98,
+    buildScale: 1.12,
+    skinColor: 0x8d5a3b,
+    shirtColor: 0x6ec4e8,
+    pantsColor: 0x54483c,
+  },
+  {
+    id: "elder-narrow",
+    heightScale: 0.93,
+    buildScale: 0.95,
+    skinColor: 0xe3b98d,
+    shirtColor: 0x9a8fb8,
+    pantsColor: 0x4a4640,
+  },
+  {
+    id: "elder-wide",
+    heightScale: 0.92,
+    buildScale: 1.08,
+    skinColor: 0xd9a066,
+    shirtColor: 0x7a8c5a,
+    pantsColor: 0x5a4632,
+  },
+];
+
+/** Simple integer hash for deterministic seed-based variation (FNV-1a variant). */
+export function hashSeed(seed: number): number {
   let h = seed >>> 0;
   h = ((h >> 16) ^ h) * 0x45d9f3b;
   h = ((h >> 16) ^ h) * 0x45d9f3b;
   h = (h >> 16) ^ h;
   return h >>> 0;
+}
+
+/** 32-bit FNV-1a over a string; mixes textual ids into the seed stream. */
+export function hashString(value: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < value.length; i++) {
+    h ^= value.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+
+/**
+ * Combines a citizen's stable id with their numeric appearance seed into one
+ * deterministic random source. The same (id, seed) pair always yields the
+ * same value, so appearances and idle schedules are reproducible per world
+ * seed.
+ */
+export function citizenRandomSeed(
+  citizenId: string,
+  appearanceSeed: number
+): number {
+  return (hashString(citizenId) ^ hashSeed(appearanceSeed)) >>> 0;
+}
+
+/**
+ * Resolves the archetype for a numeric seed. Different seeds spread across
+ * the whole table; the mapping is a pure function of the seed.
+ */
+export function resolveArchetype(randomSeed: number): CitizenArchetype {
+  const index = hashSeed(randomSeed) % CITIZEN_ARCHETYPES.length;
+  return CITIZEN_ARCHETYPES[index];
+}
+
+/** Minimal citizen shape the appearance resolver reads; keeps tests light. */
+export interface AppearanceSubject {
+  readonly id: string;
+  readonly identity?: { readonly appearanceSeed?: number };
+}
+
+/**
+ * Resolves a citizen's appearance deterministically from their id and
+ * appearance seed (falling back to a caller-supplied index when the entity
+ * carries no identity, matching the crowd renderer's historic seed rule).
+ */
+export function resolveCitizenAppearance(
+  citizen: AppearanceSubject,
+  fallbackIndex = 0
+): CitizenArchetype {
+  const seed = citizen.identity?.appearanceSeed ?? fallbackIndex;
+  return resolveArchetype(citizenRandomSeed(citizen.id, seed));
 }
