@@ -10,6 +10,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Rivers now wind across the map like real ones: each world grows a river that
+  starts in high ground, snakes downhill through a lowered valley with gently
+  sloping floodplains, narrows upstream and widens downstream, and on many
+  seeds is joined by a smaller side stream — replacing the old straight-line
+  corridor.
+
 - Streets now read organic instead of grid-like: roads curve with large
   smooth bends between intersections, spacing varies across the map, and
   paths bow around terrain while bridges still form only where a river is
