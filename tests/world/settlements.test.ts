@@ -40,6 +40,8 @@ function densityBySettlement(city: GeneratedCity): Map<string, number> {
 }
 
 describe("multi-settlement world generation", () => {
+  // Each iteration regenerates a full 1200×1200 world, so this body needs
+  // far more headroom than the default per-test ceiling.
   it("places at least two settlements with distinct population targets", () => {
     for (const seed of SEEDS) {
       const city = generateCity(seed, SCALE_CITY_DEFINITION);
@@ -60,8 +62,9 @@ describe("multi-settlement world generation", () => {
         }
       }
     }
-  });
+  }, 60_000);
 
+  // As above: seven full-world regenerations in one body.
   it("keeps the city measurably denser than the outlying settlements", () => {
     for (const seed of SEEDS) {
       const city = generateCity(seed, SCALE_CITY_DEFINITION);
@@ -88,7 +91,7 @@ describe("multi-settlement world generation", () => {
         densities.get(byType.get(tier)!)! * 1.5
       );
     }
-  });
+  }, 60_000);
 
   it("gives every settlement a district mix appropriate to its size", () => {
     const city = generateCity(424242, SCALE_CITY_DEFINITION);
@@ -158,7 +161,7 @@ describe("multi-settlement world generation", () => {
         expect(link.distance).toBeGreaterThan(0);
       }
     }
-  });
+  }, 60_000);
 
   it("rebuilds an identical settlement layout from the same seed", () => {
     const first = generateCity(424242, SCALE_CITY_DEFINITION);
