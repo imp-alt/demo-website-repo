@@ -72,10 +72,14 @@ interface Station {
 type River = Station[];
 
 /** Min-heap over `(cost, node)` pairs; ties break on the node index so the
- * search is deterministic on every platform. */
+ * search is deterministic on every platform. Field-based pop avoids
+ * allocating a result object per pop: routing searches settle hundreds of
+ * thousands of nodes per world. */
 class MinHeap {
   private readonly costs: number[] = [];
   private readonly nodes: number[] = [];
+  private topCost = 0;
+  private topNode = -1;
 
   get size(): number {
     return this.costs.length;
@@ -93,9 +97,9 @@ class MinHeap {
     }
   }
 
-  pop(): { cost: number; node: number } {
-    const cost = this.costs[0];
-    const node = this.nodes[0];
+  pop(): void {
+    this.topCost = this.costs[0];
+    this.topNode = this.nodes[0];
     const lastCost = this.costs.pop()!;
     const lastNode = this.nodes.pop()!;
     if (this.costs.length > 0) {
@@ -117,7 +121,14 @@ class MinHeap {
         i = smallest;
       }
     }
-    return { cost, node };
+  }
+
+  get topCostValue(): number {
+    return this.topCost;
+  }
+
+  get topNodeValue(): number {
+    return this.topNode;
   }
 
   private less(a: number, b: number): boolean {
@@ -126,8 +137,12 @@ class MinHeap {
   }
 
   private swap(a: number, b: number): void {
-    [this.costs[a], this.costs[b]] = [this.costs[b], this.costs[a]];
-    [this.nodes[a], this.nodes[b]] = [this.nodes[b], this.nodes[a]];
+    const cost = this.costs[a];
+    this.costs[a] = this.costs[b];
+    this.costs[b] = cost;
+    const node = this.nodes[a];
+    this.nodes[a] = this.nodes[b];
+    this.nodes[b] = node;
   }
 }
 
@@ -199,7 +214,9 @@ function enforceDrainage(
     }
   }
   while (heap.size > 0) {
-    const { cost, node } = heap.pop();
+    heap.pop();
+    const cost = heap.topCostValue;
+    const node = heap.topNodeValue;
     const row = Math.floor(node / columns);
     const col = node % columns;
     for (const [dr, dc] of [
@@ -269,6 +286,15 @@ function routeFrom(
   goal: Goal
 ): Point[] {
   const total = columns * rows;
+  // Flattened elevation copy: values are bit-identical to the 2-D input,
+  // but one typed-array read beats a nested-array lookup millions of times
+  // per search.
+  const flat = new Float64Array(total);
+  for (let r = 0; r < rows; r++) {
+    const source = heights[r];
+    const base = r * columns;
+    for (let c = 0; c < columns; c++) flat[base + c] = source[c];
+  }
   const dist = new Float64Array(total).fill(Number.POSITIVE_INFINITY);
   const prev = new Int32Array(total).fill(-1);
   const settled = new Uint8Array(total);
@@ -279,7 +305,8 @@ function routeFrom(
 
   let reached = -1;
   while (heap.size > 0) {
-    const { node } = heap.pop();
+    heap.pop();
+    const node = heap.topNodeValue;
     if (settled[node]) continue;
     settled[node] = 1;
     const row = Math.floor(node / columns);
@@ -288,13 +315,16 @@ function routeFrom(
       reached = node;
       break;
     }
-    for (const [dr, dc] of NEIGHBOURS) {
+    const current = flat[node];
+    for (let k = 0; k < 8; k++) {
+      const dr = NEIGHBOR_DR[k];
+      const dc = NEIGHBOR_DC[k];
       const nr = row + dr;
       const nc = col + dc;
       if (nr < 0 || nr >= rows || nc < 0 || nc >= columns) continue;
       const next = nr * columns + nc;
       if (settled[next]) continue;
-      const climb = Math.max(0, heights[nr][nc] - heights[row][col]);
+      const climb = Math.max(0, flat[next] - current);
       const diagonal = dr !== 0 && dc !== 0 ? Math.SQRT2 : 1;
       const cost = (STEP_COST + climb * CLIMB_COST) * diagonal;
       const candidate = dist[node] + cost;
@@ -319,17 +349,10 @@ function routeFrom(
   return path;
 }
 
-/** The eight grid neighbours in a fixed order for deterministic relaxation. */
-const NEIGHBOURS: ReadonlyArray<readonly [number, number]> = [
-  [-1, -1],
-  [-1, 0],
-  [-1, 1],
-  [0, -1],
-  [0, 1],
-  [1, -1],
-  [1, 0],
-  [1, 1],
-];
+/** The eight grid neighbours in a fixed order for deterministic relaxation,
+ * held as parallel offsets so the search loop allocates nothing per step. */
+const NEIGHBOR_DR: ReadonlyArray<number> = [-1, -1, -1, 0, 0, 1, 1, 1];
+const NEIGHBOR_DC: ReadonlyArray<number> = [-1, 0, 1, -1, 1, -1, 0, 1];
 
 /**
  * Seats the source: samples evenly spread candidate positions along every map
