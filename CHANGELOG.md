@@ -566,6 +566,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Citizens, cars, buses, and trains now sit firmly on the landscape at all
+  times: vehicles previously floated above the roads because terrain
+  elevation was counted twice, and rail ballast hovered over dips and sank
+  into rises between sparse samples. Every moving entity now rests exactly on
+  the visible surface, banking and pitching with the gradient beneath it.
+
 - Buildings now sit on the landscape instead of floating or sinking on
   slopes: each one grounds against its whole footprint and carries a visible
   foundation below grade into the hillside.

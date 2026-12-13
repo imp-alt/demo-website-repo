@@ -26,6 +26,7 @@ import {
 } from "../../render/terrain/index.js";
 import type { LiveWorld } from "../../sim/live-world.js";
 import type { VehiclePurpose } from "../../sim/vehicles/index.js";
+import type { Position } from "../../core/types/index.js";
 import { createTerrainQueries } from "../../world/terrain/index.js";
 import type { TerrainData } from "../../world/terrain/types.js";
 import { buildStreetFurniture } from "../../world/furniture/furniture.js";
@@ -40,6 +41,19 @@ export const VEHICLE_MESH_Y_OFFSET = VEHICLE_BODY_HEIGHT / 2 + 0.06;
 export const TRAIN_BODY_HEIGHT = 1.9;
 /** Rest above the rail bed for train meshes. */
 export const TRAIN_MESH_Y_OFFSET = TRAIN_BODY_HEIGHT / 2 + 0.06;
+
+/**
+ * Longest ballast sample spacing along a track chord, in world units: half a
+ * terrain cell, so the ribbon's vertex grid straddles at most one bilinear
+ * cell and every vertex can rest exactly on the queried surface.
+ */
+const RAIL_BALLAST_MAX_PIECE_LENGTH = 1;
+/** Ballast slab thickness; the top face rests this far above the surface. */
+const RAIL_BALLAST_THICKNESS = 0.14;
+/** Ballast slab width across the track. */
+const RAIL_BALLAST_WIDTH = 2.4;
+/** Samples across the ballast width; five columns keep the ribbon tight. */
+const RAIL_BALLAST_COLUMNS = 5;
 
 // Furniture and vegetation seeds are fixed constants of the scene, not of
 // the world seed: the same city always renders the same streetscape.
@@ -186,47 +200,41 @@ export function buildSceneContent(
     busMeshes.set(id, mesh);
   }
 
-  // Rail network: one low ballast strip per track segment along every line,
-  // lifted onto the landscape like the roads. Lines exist only where
-  // settlements grew stations, so smaller cities register nothing here.
+  // Rail network: ballast strips along every line's track polylines, one
+  // merged mesh per chord. Each chord is subdivided to at most
+  // RAIL_BALLAST_MAX_PIECE_LENGTH and every piece is lifted and pitched onto
+  // the terrain at its own endpoints, so no strip end sags into a rise or
+  // hovers over a dip between sparse alignment samples.
   const railGroup = new THREE.Group();
   railGroup.name = "rail-network";
   const ballastMaterial = new THREE.MeshStandardMaterial({
     color: new THREE.Color(ROAD_SURFACE).multiplyScalar(0.75).getHex(),
     roughness: 0.95,
     metalness: 0.0,
+    // The conforming ribbon is a single surface; render both faces so the
+    // strip reads from any camera angle over a bank.
+    side: THREE.DoubleSide,
   });
   for (const lineId of world.railSystem.listLineIds()) {
     const line = world.railSystem.lineOf(lineId);
     if (!line?.legPaths) {
       continue;
     }
-    for (const leg of line.legPaths) {
+    for (let legIndex = 0; legIndex < line.legPaths.length; legIndex++) {
+      const leg = line.legPaths[legIndex];
       for (let i = 0; i + 1 < leg.length; i++) {
-        const a = leg[i];
-        const b = leg[i + 1];
-        const dx = b.x - a.x;
-        const dz = b.z - a.z;
-        const length = Math.hypot(dx, dz);
-        if (length === 0) {
+        const chord = buildBallastChord(leg[i], leg[i + 1], queries.heightAt);
+        if (chord === null) {
           continue;
         }
-        const segment = new THREE.Mesh(
-          new THREE.BoxGeometry(2.4, 0.14, length + 0.4),
-          ballastMaterial
-        );
-        segment.name = `rail-${lineId}-${i}`;
-        // Local +Z is the facing axis, so the yaw aligns the strip with the
-        // track direction.
-        segment.rotation.y = Math.atan2(dx, dz);
-        segment.position.set((a.x + b.x) / 2, 0.07, (a.z + b.z) / 2);
+        const segment = new THREE.Mesh(chord, ballastMaterial);
+        segment.name = `rail-${lineId}-${legIndex}-${i}`;
         segment.receiveShadow = true;
         railGroup.add(segment);
       }
     }
   }
   scene.add(railGroup);
-  liftToTerrain(railGroup, queries.heightAt);
 
   // One mesh per registered train: a coupled two-car consist wearing the red
   // accent no other fleet uses, merged into a single geometry so the frame
@@ -342,6 +350,69 @@ function createScatterBlocker(
  * lift each instance individually. Groups reach here untransformed, so local
  * coordinates are world coordinates throughout.
  */
+/**
+ * Builds one rail ballast chord as a single ribbon geometry that conforms to
+ * the terrain vertex-by-vertex.
+ *
+ * The chord is gridded into samples spaced at most
+ * RAIL_BALLAST_MAX_PIECE_LENGTH (half a terrain cell) along the track and
+ * RAIL_BALLAST_COLUMNS across it; every vertex rests at `heightAt` plus the
+ * ballast thickness under its own XZ, so the strip hugs the visible surface
+ * exactly: no end sags into a rise, no span hovers over a dip, and wide slabs
+ * cannot cantilever off a bank the way a rigid box would. Returns null for a
+ * degenerate zero-length chord.
+ */
+function buildBallastChord(
+  a: Position,
+  b: Position,
+  heightAt: (x: number, z: number) => number
+): THREE.BufferGeometry | null {
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+  const length = Math.hypot(dx, dz);
+  if (length === 0) {
+    return null;
+  }
+  // Unit direction along the chord and its horizontal perpendicular, so the
+  // cross-track offsets stay level regardless of the chord's heading.
+  const ux = dx / length;
+  const uz = dz / length;
+  const px = -uz;
+  const pz = ux;
+  const rows = Math.max(1, Math.ceil(length / RAIL_BALLAST_MAX_PIECE_LENGTH));
+  const cols = RAIL_BALLAST_COLUMNS;
+  const positions: number[] = [];
+  const indices: number[] = [];
+  for (let r = 0; r <= rows; r++) {
+    const t = r / rows;
+    const cx = a.x + dx * t;
+    const cz = a.z + dz * t;
+    for (let c = 0; c < cols; c++) {
+      const lateral = (c / (cols - 1) - 0.5) * RAIL_BALLAST_WIDTH;
+      const x = cx + px * lateral;
+      const z = cz + pz * lateral;
+      positions.push(x, heightAt(x, z) + RAIL_BALLAST_THICKNESS, z);
+    }
+  }
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c + 1 < cols; c++) {
+      const i0 = r * cols + c;
+      const i1 = i0 + 1;
+      const i2 = i0 + cols;
+      const i3 = i2 + 1;
+      indices.push(i0, i2, i1, i1, i2, i3);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute(
+    "position",
+    new THREE.Float32BufferAttribute(positions, 3)
+  );
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 function liftToTerrain(
   root: THREE.Object3D,
   heightAt: (x: number, z: number) => number

@@ -48,7 +48,7 @@ import {
 } from "../../render/overlays/index.js";
 import { roadSegmentKey } from "../../sim/traffic/index.js";
 import { isRoadEdgeKind } from "../../nav/types.js";
-import { headingYaw } from "../../render/animation/index.js";
+import { groundToTerrain, headingYaw } from "../../render/animation/index.js";
 import type { Position } from "../../core/types/index.js";
 import {
   buildSceneContent,
@@ -667,21 +667,40 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
   // including congestion slowdowns — instead of snapping to sim-tick steps.
   const headingSamples = new Map<string, Position>();
 
-  /** Turns a mesh toward its latest displacement; holds facing when still. */
+  /**
+   * Grounds one moving-entity mesh on the terrain surface and turns it
+   * toward its latest displacement.
+   *
+   * Vertical datum invariant: the mesh rests at `bodyOffsetY + heightAt(x,z)`
+   * sampled fresh at the interpolated XZ every frame. Simulation positions
+   * carry terrain-lifted node elevations, so adding the sim y on top would
+   * double-count the terrain and float the mesh; rendered Y never reads it.
+   * Facing holds when the entity is still (displacement under the movement
+   * epsilon), and pitch/roll follow the local surface tangent clamped to the
+   * grounding tilt limit.
+   */
   function faceTowardsLastSample(
     id: string,
     mesh: THREE.Mesh,
-    position: Position
+    position: Position,
+    bodyOffsetY: number
   ): void {
     const previous = headingSamples.get(id);
     headingSamples.set(id, position);
-    if (previous === undefined) {
-      return;
+    let yaw: number | null = null;
+    if (previous !== undefined) {
+      const moved = headingYaw(previous, position);
+      yaw = moved ?? mesh.rotation.y;
     }
-    const yaw = headingYaw(previous, position);
-    if (yaw !== null) {
-      mesh.rotation.y = yaw;
+    const pose = groundToTerrain(position, heightAt, bodyOffsetY, yaw);
+    // YXZ keeps the yaw a pure heading about world up: pitch and roll are
+    // then expressed in the vehicle's own frame instead of tumbling the
+    // facing axis on gradients.
+    if (mesh.rotation.order !== "YXZ") {
+      mesh.rotation.order = "YXZ";
     }
+    mesh.rotation.set(pose.pitch, yaw ?? 0, pose.roll);
+    mesh.position.set(position.x, pose.y, position.z);
   }
 
   // Animation loop: update simulation and render. The loop runs only while
@@ -752,12 +771,7 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
       if (!position) {
         continue;
       }
-      mesh.position.set(
-        position.x,
-        position.y + VEHICLE_MESH_Y_OFFSET + heightAt(position.x, position.z),
-        position.z
-      );
-      faceTowardsLastSample(id, mesh, position);
+      faceTowardsLastSample(id, mesh, position, VEHICLE_MESH_Y_OFFSET);
     }
 
     // Sync transit bus meshes the same way, from the transit system's
@@ -767,12 +781,7 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
       if (!position) {
         continue;
       }
-      mesh.position.set(
-        position.x,
-        position.y + VEHICLE_MESH_Y_OFFSET + heightAt(position.x, position.z),
-        position.z
-      );
-      faceTowardsLastSample(id, mesh, position);
+      faceTowardsLastSample(id, mesh, position, VEHICLE_MESH_Y_OFFSET);
     }
 
     // Sync train meshes the same way, from the rail system's interpolated
@@ -782,12 +791,7 @@ export function createLiveCityView(options: LiveCityViewOptions): LiveCityView {
       if (!position) {
         continue;
       }
-      mesh.position.set(
-        position.x,
-        position.y + TRAIN_MESH_Y_OFFSET + heightAt(position.x, position.z),
-        position.z
-      );
-      faceTowardsLastSample(id, mesh, position);
+      faceTowardsLastSample(id, mesh, position, TRAIN_MESH_Y_OFFSET);
     }
 
     // Advance the camera suite: mode transitions, orbit damping, and any
