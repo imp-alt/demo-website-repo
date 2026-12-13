@@ -17,14 +17,19 @@ const NIGHT_HAZE = new THREE.Color(0x131a33);
 /** How far the fog colour moves from the pure sky colour toward the haze. */
 const HAZE_BLEND = 0.3;
 
-/** Default aerial-perspective density: gentle haze at the default orbit range. */
-export const DEFAULT_FOG_DENSITY = 0.0016;
+/**
+ * Default aerial-perspective density. FogExp2 attenuates by exp(-(ρ·d)²):
+ * at ρ = 0.0006 the far map corner (~1200 units away at full zoom-out) keeps
+ * ~60% contrast while street-range views stay clear, so hills, rivers, and
+ * lakes read across the whole expanded orbit envelope.
+ */
+export const DEFAULT_FOG_DENSITY = 0.0006;
 
 /** Lower bound on fog density; zero would disable the effect entirely. */
-export const MIN_FOG_DENSITY = 0.0004;
+export const MIN_FOG_DENSITY = 0.0002;
 
-/** Upper bound on fog density; beyond this the city would be obscured. */
-export const MAX_FOG_DENSITY = 0.003;
+/** Upper bound on fog density; beyond this the expanded region would be obscured. */
+export const MAX_FOG_DENSITY = 0.0012;
 
 /** Clamp x into [min, max]. */
 function clamp(x: number, min: number, max: number): number {

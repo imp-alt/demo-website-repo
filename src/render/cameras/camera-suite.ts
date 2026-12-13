@@ -5,14 +5,24 @@ import type { CameraMode, EntityPositionProvider } from "./types.js";
 
 /** Seconds a mode switch takes to ease into its new pose. */
 const TRANSITION_SECONDS = 1.2;
-/** Default orbit pose: elevated over the origin, whole city in view. */
-const ORBIT_POSITION = new THREE.Vector3(110, 100, 140);
+/** Default orbit pose: elevated over the origin, the expanded region reads at start. */
+export const ORBIT_POSITION = new THREE.Vector3(275, 250, 350);
 const ORBIT_TARGET = new THREE.Vector3(0, 0, 0);
 /** Eye-level constants for the street mode. */
 const STREET_EYE_HEIGHT = 2;
 const STREET_DISTANCE = 8;
-/** Height the top-down mode looks straight down from. */
-const TOPDOWN_HEIGHT = 260;
+/**
+ * Height the top-down mode looks straight down from. At fov 60 this frames
+ * a vertical span of 2·h·tan(30°) ≈ 1270 units — the full 1200-unit map plus
+ * margin.
+ */
+export const TOPDOWN_HEIGHT = 1100;
+/**
+ * Farthest orbit zoom-out. From this distance the whole 1200×1200 map still
+ * fits the fov-60 vertical view (half-map 600 / tan(30°) ≈ 1040), so the
+ * entire world can be seen from above.
+ */
+export const ORBIT_MAX_DISTANCE = 1200;
 /** Constant offset the follow modes keep behind the tracked entity. */
 const FOLLOW_OFFSET = new THREE.Vector3(7, 5, 7);
 /** Exponential chase rate: fraction of the gap closed per second. */
@@ -75,8 +85,10 @@ export class CameraSuite {
       (typeof window !== "undefined"
         ? window.innerWidth / window.innerHeight
         : 1);
-    // Far must cover the zoom-out distance plus the city's far corner.
-    this.camera = new THREE.PerspectiveCamera(60, effectiveAspect, 0.1, 1500);
+    // Invariant: far must cover the maximum zoom-out distance plus the map's
+    // far corner — ORBIT_MAX_DISTANCE + half-diagonal (~849 for the
+    // 1200×1200 map) + hill relief stays well under 3000 with near 0.1.
+    this.camera = new THREE.PerspectiveCamera(60, effectiveAspect, 0.1, 3000);
     this.camera.position.copy(ORBIT_POSITION);
     this.camera.lookAt(this.lookTarget);
 
@@ -86,7 +98,7 @@ export class CameraSuite {
       this.controls.enableDamping = true;
       this.controls.dampingFactor = 0.08;
       this.controls.minDistance = 5;
-      this.controls.maxDistance = 500;
+      this.controls.maxDistance = ORBIT_MAX_DISTANCE;
       this.controls.maxPolarAngle = Math.PI / 2.1;
       this.controls.update();
     } else {
