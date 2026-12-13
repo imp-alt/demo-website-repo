@@ -10,4 +10,11 @@ export {
   type CitizenPoseState,
 } from "./citizen-pose.js";
 
-export { HEADING_MOVEMENT_EPSILON, headingYaw } from "./vehicle-heading.js";
+export {
+  HEADING_MOVEMENT_EPSILON,
+  GROUND_SLOPE_SAMPLE_STEP,
+  GROUND_MAX_TILT,
+  groundToTerrain,
+  headingYaw,
+  type GroundedPose,
+} from "./vehicle-heading.js";
