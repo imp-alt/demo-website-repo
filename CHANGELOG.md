@@ -559,6 +559,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   elongated window-banded bodies with door indications, and merchant vehicles
   are tanker haulers; trains run as coupled multi-car consists instead of a
   single box.
+- The Live City camera now frames the entire expanded region: the default view
+  opens on the wider landscape, zooming out shows all three settlements at
+  once, top-down covers the full map, and distant hills, rivers, and lakes stay
+  readable through the haze instead of fading into it.
 
 ### Fixed
 

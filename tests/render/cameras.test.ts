@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { CameraSuite } from "../../src/render/cameras/index.js";
+import {
+  ORBIT_MAX_DISTANCE,
+  ORBIT_POSITION,
+  TOPDOWN_HEIGHT,
+} from "../../src/render/cameras/camera-suite.js";
 
 const DT = 1 / 60;
 
@@ -20,9 +25,24 @@ describe("camera suite modes", () => {
   it("starts on the orbit view framing the whole city", () => {
     const suite = new CameraSuite(undefined, 16 / 9);
     expect(suite.getMode()).toBe("orbit");
-    expect(suite.camera.position.x).toBeCloseTo(110, 6);
-    expect(suite.camera.position.y).toBeCloseTo(100, 6);
-    expect(suite.camera.position.z).toBeCloseTo(140, 6);
+    expect(suite.camera.position.x).toBeCloseTo(ORBIT_POSITION.x, 6);
+    expect(suite.camera.position.y).toBeCloseTo(ORBIT_POSITION.y, 6);
+    expect(suite.camera.position.z).toBeCloseTo(ORBIT_POSITION.z, 6);
+  });
+
+  // AC2: the zoom-out envelope must never clip the expanded map — the far
+  // plane has to reach past the farthest orbit distance plus the map's far
+  // corner (half-diagonal of the 1200×1200 extent) with relief margin.
+  it("keeps the far plane covering zoom-out plus the far map corner", () => {
+    const suite = new CameraSuite(undefined, 16 / 9);
+    const halfDiagonal = Math.hypot(600, 600); // 1200×1200 map, centred.
+    const reliefMargin = 100; // hills and water sheet above datum.
+    expect(suite.camera.far).toBeGreaterThan(
+      ORBIT_MAX_DISTANCE + halfDiagonal + reliefMargin
+    );
+    // And the zoom-out limit really frames the whole map from above:
+    // half-map 600 / tan(fov/2 = 30°) ≈ 1040 must fit inside it.
+    expect(ORBIT_MAX_DISTANCE).toBeGreaterThan(600 / Math.tan(Math.PI / 6));
   });
 
   it("switches modes smoothly and converges without teleporting", () => {
@@ -34,7 +54,7 @@ describe("camera suite modes", () => {
     // mode switch must never snap the viewpoint.
     suite.update(DT);
     const firstStep = suite.camera.position.distanceTo(start);
-    const totalGap = start.distanceTo(new THREE.Vector3(0, 260, 0));
+    const totalGap = start.distanceTo(new THREE.Vector3(0, TOPDOWN_HEIGHT, 0));
     expect(firstStep).toBeGreaterThan(0);
     expect(firstStep).toBeLessThan(totalGap / 2);
 
@@ -42,12 +62,14 @@ describe("camera suite modes", () => {
     step(suite, 0.6);
     const mid = suite.camera.position.clone();
     expect(mid.distanceTo(start)).toBeGreaterThan(0);
-    expect(mid.distanceTo(new THREE.Vector3(0, 260, 0))).toBeGreaterThan(0);
+    expect(
+      mid.distanceTo(new THREE.Vector3(0, TOPDOWN_HEIGHT, 0))
+    ).toBeGreaterThan(0);
 
     // Past the transition duration the camera holds the top-down pose.
     step(suite, 0.6);
     expect(suite.camera.position.x).toBeCloseTo(0, 5);
-    expect(suite.camera.position.y).toBeCloseTo(260, 5);
+    expect(suite.camera.position.y).toBeCloseTo(TOPDOWN_HEIGHT, 5);
     expect(suite.camera.position.z).toBeCloseTo(0, 5);
     const dir = directionOf(suite.camera);
     expect(dir.y).toBeCloseTo(-1, 3);
