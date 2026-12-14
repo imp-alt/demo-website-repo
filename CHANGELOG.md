@@ -16,11 +16,6 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   seeds is joined by a smaller side stream — replacing the old straight-line
   corridor.
 
-- Streets now read organic instead of grid-like: roads curve with large
-  smooth bends between intersections, spacing varies across the map, and
-  paths bow around terrain while bridges still form only where a river is
-  actually crossed.
-
 - Trains now run between settlements: every settlement grows a railway
   station, rail lines connect them with track routed around impassable
   terrain, and scheduled trains depart on a fixed headway at speeds above
@@ -532,6 +527,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The emoji-orbit animation (`assets/js/main.js`) and the inline-SVG grove.
 
 ### Changed
+
+- Roads lead somewhere: the generator connects settlements, districts and
+  building frontages with terrain-following arterials, collectors and short
+  local streets instead of a distorted grid, bridges only where water forces
+  them, and prunes dead-end stubs that led nowhere.
 
 - Roads, sidewalks, intersections, and crosswalk stripes now follow the terrain
   relief instead of sitting as flat lifted boxes: pavement surfaces tilt with

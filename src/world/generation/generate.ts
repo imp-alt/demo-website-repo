@@ -21,7 +21,11 @@ import {
 } from "../settlements/placement.js";
 import type { GeneratedSettlement } from "../settlements/types.js";
 import { createRng, type Rng } from "./rng.js";
-import { generateRoadNetwork } from "./road-network.js";
+import {
+  generateRoadNetwork,
+  gridLinePositions,
+  type RoadDestination,
+} from "./road-network.js";
 import {
   allowsPlacement,
   buildingFootprint,
@@ -76,21 +80,17 @@ export function generateCity(
       ? generateTerrain(seed, { width: map.width, depth: map.depth })
       : createFlatTerrain({ width: map.width, depth: map.depth });
 
-  const network = generateRoadNetwork(
-    seed,
-    {
-      columns: grid.columns,
-      rows: grid.rows,
-      blockSize: grid.blockSize,
-      jitterMax: grid.jitterMax,
-      roadWidth: grid.roadWidth,
-    },
-    terrain
-  );
-  const lineX = network.linesX;
-  const lineZ = network.linesZ;
-  const roadNodes = network.nodes;
-  const roadEdges = network.edges;
+  // The road-line scaffold comes first: settlements and parcels are placed
+  // on these jittered lines, and the road network reports the same values
+  // back, so streets can never drift off the block scaffold.
+  const roadParams = {
+    columns: grid.columns,
+    rows: grid.rows,
+    blockSize: grid.blockSize,
+    jitterMax: grid.jitterMax,
+    roadWidth: grid.roadWidth,
+  };
+  const { linesX: lineX, linesZ: lineZ } = gridLinePositions(seed, roadParams);
 
   const blockRows = grid.rows - 1;
   const blockCols = grid.columns - 1;
@@ -237,6 +237,72 @@ export function generateCity(
       bounds: unionBounds(owned),
     });
   }
+
+  // Roads are destination-driven: settlements — or, in the legacy single-city
+  // layout, district centroids — are the anchors the network routes between,
+  // interior district centers are collector aims, and owned blocks are the
+  // parcels frontage lanes end against. Countryside keeps no roads at all.
+  const destinations: RoadDestination[] = settlementsDeclared
+    ? regions.map((region) => {
+        const owned = blocks.filter(
+          (block) => block.settlementId === region.definition.id
+        );
+        const width = lineX[region.colEnd + 1] - lineX[region.colStart];
+        const depth = lineZ[region.rowEnd + 1] - lineZ[region.rowStart];
+        const centerX = (lineX[region.colStart] + lineX[region.colEnd + 1]) / 2;
+        const centerZ = (lineZ[region.rowStart] + lineZ[region.rowEnd + 1]) / 2;
+        const byDistrict = new Map<string, GeneratedBlock[]>();
+        for (const block of owned) {
+          const list = byDistrict.get(block.districtId);
+          if (list === undefined) byDistrict.set(block.districtId, [block]);
+          else list.push(block);
+        }
+        const subCenters: { x: number; z: number }[] = [];
+        for (const list of byDistrict.values()) {
+          if (subCenters.length >= 4) break;
+          let sumX = 0;
+          let sumZ = 0;
+          for (const block of list) {
+            sumX += (block.minX + block.maxX) / 2;
+            sumZ += (block.minZ + block.maxZ) / 2;
+          }
+          const sx = sumX / list.length;
+          const sz = sumZ / list.length;
+          if (
+            Math.hypot(sx - centerX, sz - centerZ) >
+            Math.min(width, depth) * 0.18
+          ) {
+            subCenters.push({ x: sx, z: sz });
+          }
+        }
+        return {
+          id: region.definition.id,
+          x: centerX,
+          z: centerZ,
+          radius: Math.max(grid.blockSize * 0.6, Math.min(width, depth) / 2),
+          subCenters,
+          parcels: owned,
+        };
+      })
+    : districts.map((district) => {
+        const bounds = district.bounds;
+        return {
+          id: district.id,
+          x: (bounds.minX + bounds.maxX) / 2,
+          z: (bounds.minZ + bounds.maxZ) / 2,
+          radius: Math.max(
+            grid.blockSize * 0.6,
+            Math.min(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) / 2
+          ),
+          parcels: blocks.filter((block) => block.districtId === district.id),
+        };
+      });
+
+  const network = generateRoadNetwork(seed, roadParams, terrain, {
+    destinations,
+  });
+  const roadNodes = network.nodes;
+  const roadEdges = network.edges;
 
   const buildings: BuildingPlacement[] = [];
   // City-wide state for collision and institution uniqueness: every accepted
@@ -511,9 +577,10 @@ function plantStations(
 }
 
 /**
- * Converts a generated city into a validated navigation graph: the road grid
- * plus a door node and door edge per building entry and exit, so existing
- * road, furniture, and vegetation consumers can work with generated cities.
+ * Converts a generated city into a validated navigation graph: the road
+ * network plus a door node and door edge per building entry and exit, so
+ * existing road, furniture, and vegetation consumers can work with
+ * generated cities.
  * Throws when the layout references unknown nodes.
  */
 export function toNavGraph(city: GeneratedCity): NavGraph {

@@ -31,7 +31,8 @@ describe("generateCity", () => {
     const one = generateCity(1, definition);
     const two = generateCity(2, definition);
     expect(two).not.toEqual(one);
-    // Road geometry alone already diverges: seeded jitter moves every line.
+    // Road geometry alone already diverges: routes are planned per seed
+    // over terrain cost, so no two seeds share a corridor.
     expect(two.roadNodes).not.toEqual(one.roadNodes);
     expect(two.buildings).not.toEqual(one.buildings);
   });
@@ -47,14 +48,9 @@ describe("generateCity", () => {
       expect(nodeIds.has(edge.to)).toBe(true);
     }
 
-    // The hierarchical network keeps a road node at every grid intersection
-    // and may add bridge banks, subdivisions, and sidewalk points on top, so
-    // the road-node count has a floor rather than an exact value; every
-    // building still gets its entry and exit connection.
-    const baseRoadNodes = definition.grid.rows * definition.grid.columns;
-    expect(
-      graph.nodes.filter((n) => n.kind === "road").length
-    ).toBeGreaterThanOrEqual(baseRoadNodes);
+    // Every building gets its entry and exit connection into the network;
+    // the road-node count itself follows from routed geometry, not a lattice,
+    // so only the structural contract is asserted here.
     for (const building of city.buildings) {
       expect(nodeIds.has(`${building.id}-entry`)).toBe(true);
       expect(nodeIds.has(`${building.id}-exit`)).toBe(true);
