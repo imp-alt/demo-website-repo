@@ -16,6 +16,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   seeds is joined by a smaller side stream — replacing the old straight-line
   corridor.
 
+- Citizens read as people at any zoom: low-poly humanoids with head, torso,
+  arms, and legs in six age/silhouette archetypes with distinct builds and
+  colour palettes. Walking citizens swing their limbs and bob with their
+  stride; standing ones shift weight and glance around. Motion follows the
+  simulation, so a paused city freezes mid-stride.
 - Streets now read organic instead of grid-like: roads curve with large
   smooth bends between intersections, spacing varies across the map, and
   paths bow around terrain while bridges still form only where a river is

@@ -17,8 +17,14 @@ export const STRIDE_CYCLE_WORLD_UNITS = 2.4;
 /** Phase radians gained per world unit walked. */
 export const STRIDE_PHASE_PER_UNIT = (Math.PI * 2) / STRIDE_CYCLE_WORLD_UNITS;
 
-/** Peak vertical offset of the walking bob, in world units. */
-export const BOB_AMPLITUDE = 0.06;
+/** Peak vertical offset of the walking bob, in world units (±0.05 band). */
+export const BOB_AMPLITUDE = 0.05;
+
+/** Peak leg swing about the hip, in radians (±25°). */
+export const LEG_SWING_AMPLITUDE = (25 * Math.PI) / 180;
+
+/** Peak arm swing about the shoulder, in radians (±20°, opposite the legs). */
+export const ARM_SWING_AMPLITUDE = (20 * Math.PI) / 180;
 
 /** Forward lean held while walking, in radians around the local X axis. */
 export const FORWARD_LEAN = 0.12;
@@ -47,6 +53,12 @@ export interface CitizenPose {
   readonly lean: number;
   /** Vertical bob offset; always ≥ 0 so the body never sinks below ground. */
   readonly bobY: number;
+  /** Left-leg swing about the hip in radians; the right leg mirrors it.
+   * Zero whenever the citizen is not walking. */
+  readonly legSwing: number;
+  /** Left-arm swing about the shoulder in radians; opposite the left leg,
+   * mirroring on the right side. Zero whenever the citizen is not walking. */
+  readonly armSwing: number;
   /** True while this step length counts as actual movement. */
   readonly moving: boolean;
 }
@@ -56,11 +68,13 @@ export interface CitizenPose {
  * pose to draw.
  *
  * Walking advances the stride phase by the walked distance, faces the step
- * direction, leans forward, and bobs on the sine of the phase. Standing still
- * settles to the neutral upright pose — no lean, no bob — while keeping the
- * last heading. With `animatePoses` off (reduced motion), the cyclic
- * components stay suppressed and the phase does not advance; only the static
- * facing still follows travel.
+ * direction, leans forward, bobs on the sine of the phase, and swings the
+ * legs ±25° about the hips with the arms counter-swinging ±20° about the
+ * shoulders (left leg and left arm oppose each other). Standing still
+ * settles to the neutral upright pose — no lean, bob, or swing — while
+ * keeping the last heading. With `animatePoses` off (reduced motion), the
+ * cyclic components stay suppressed and the phase does not advance; only the
+ * static facing still follows travel.
  */
 export function advanceCitizenPose(
   state: CitizenPoseState,
@@ -71,20 +85,37 @@ export function advanceCitizenPose(
   const distance = Math.hypot(dx, dz);
   if (distance < MOVEMENT_EPSILON) {
     // Settled: hold the heading, drop every cyclic component.
-    return { yaw: state.yaw, lean: 0, bobY: 0, moving: false };
+    return {
+      yaw: state.yaw,
+      lean: 0,
+      bobY: 0,
+      legSwing: 0,
+      armSwing: 0,
+      moving: false,
+    };
   }
 
   const yaw = Math.atan2(dx, dz);
   state.yaw = yaw;
   if (!animatePoses) {
-    return { yaw, lean: 0, bobY: 0, moving: true };
+    return {
+      yaw,
+      lean: 0,
+      bobY: 0,
+      legSwing: 0,
+      armSwing: 0,
+      moving: true,
+    };
   }
 
   state.phase += distance * STRIDE_PHASE_PER_UNIT;
+  const stride = Math.sin(state.phase);
   return {
     yaw,
     lean: FORWARD_LEAN,
-    bobY: BOB_AMPLITUDE * Math.abs(Math.sin(state.phase)),
+    bobY: BOB_AMPLITUDE * Math.abs(stride),
+    legSwing: LEG_SWING_AMPLITUDE * stride,
+    armSwing: -ARM_SWING_AMPLITUDE * stride,
     moving: true,
   };
 }

@@ -308,13 +308,17 @@ describe("crowd on terrain", () => {
     });
     renderer.update(camera, "full");
 
-    const batch = scene.children.find(
-      (child) => child instanceof THREE.InstancedMesh
-    ) as THREE.InstancedMesh;
+    // The humanoid origin rests at the feet: the contact plane sits exactly
+    // on the five metres of terrain lift.
+    expect(renderer.getGroundContactY("c1")).toBeCloseTo(5);
+
+    // A body part stands well above it: the head instance rides roughly a
+    // stature above the lifted surface (children are shorter, elders taller).
+    const head = renderer.partMesh("head")!;
     const matrix = new THREE.Matrix4();
-    batch.getMatrixAt(batch.count - 1, matrix);
+    head.getMatrixAt(0, matrix);
     const position = new THREE.Vector3().setFromMatrixPosition(matrix);
-    // Capsule bottom offset (0.8) plus the five metres of terrain lift.
-    expect(position.y).toBeGreaterThanOrEqual(5.8);
+    expect(position.y).toBeGreaterThan(5.8);
+    expect(position.y).toBeLessThan(7);
   });
 });

@@ -122,29 +122,21 @@ describe("citizen grounding", () => {
       camera.updateMatrixWorld();
       renderer.update(camera, "full", { animatePoses: false });
 
-      const instanced = scene.children.find(
-        (child) => child instanceof THREE.InstancedMesh
-      ) as THREE.InstancedMesh;
-      expect(instanced).toBeDefined();
-
+      // Humanoid meshes have their origin at the feet, so the rendered
+      // contact plane must equal the terrain sample under each citizen.
       let checked = 0;
       let worst = 0;
-      const matrix = new THREE.Matrix4();
-      const position = new THREE.Vector3();
-      const quaternion = new THREE.Quaternion();
-      const scale = new THREE.Vector3();
-      for (let slot = 0; slot < instanced.count; slot++) {
-        instanced.getMatrixAt(slot, matrix);
-        matrix.decompose(position, quaternion, scale);
-        if (scale.x === 0) {
-          continue; // parked hidden instance
+      for (const citizen of nearby) {
+        const footY = renderer.getGroundContactY(citizen.id);
+        if (footY === null) {
+          continue; // parked outside the camera band or frustum
         }
-        const surface = heightAt(position.x, position.z);
-        const error = Math.abs(position.y - (surface + 0.8));
+        const surface = heightAt(citizen.position.x, citizen.position.z);
+        const error = Math.abs(footY - surface);
         worst = Math.max(worst, error);
         expect(
           error,
-          `citizen slot ${slot} floats or sinks`
+          `citizen ${citizen.id} floats or sinks`
         ).toBeLessThanOrEqual(GROUNDING_TOLERANCE);
         checked++;
       }
